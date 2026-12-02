@@ -40,7 +40,7 @@
     // --- 1. 라이브러리 및 아이콘 불러오기 ---
     import React, { useState, useEffect, useMemo, useRef } from 'react';
     import { createRoot } from 'react-dom/client';
-    import { Calendar, Clock, MapPin, User, FileText, Download, Star, Edit2, Trash2, ChevronLeft, ChevronRight, AlertCircle, CheckCircle2, Plus, X, Settings, ArrowUp, ArrowDown, RotateCcw, Lock, KeyRound, Printer, ZoomIn, ZoomOut, Search, Upload, Database, ChevronUp, ChevronDown, RefreshCw, Sheet, Link2, Sparkles, LayoutGrid, List } from 'lucide-react';
+    import { Calendar, Clock, MapPin, User, FileText, Download, Star, Edit2, Trash2, ChevronLeft, ChevronRight, AlertCircle, CheckCircle2, Plus, X, Settings, ArrowUp, ArrowDown, RotateCcw, Lock, KeyRound, Printer, ZoomIn, ZoomOut, Search, Upload, Database, ChevronUp, ChevronDown, RefreshCw, Sheet, Link2, Sparkles, LayoutGrid, List, CalendarPlus } from 'lucide-react';
     import { initializeApp } from 'firebase/app';
     import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'firebase/auth';
     import { getFirestore, collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch, query } from 'firebase/firestore';
@@ -1391,6 +1391,32 @@ ${t}`;
         setTimeout(() => { const el = document.querySelector('input[name="activity"]'); if (el) { el.focus(); el.scrollIntoView({ block: 'nearest' }); } }, 80);
       };
 
+      // 구글 캘린더에 추가: 제목·날짜·시간·장소가 채워진 구글 캘린더 "일정 만들기" 창을 새 탭으로 연다 (권한·연동 설정 없음)
+      const gcalUrl = (ev) => {
+        const ymd = (iso) => iso.replace(/-/g, '');
+        const next = (iso) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + 1); return formatDate(d); };
+        const ts = Array.from(String(ev.time || '').matchAll(/(\d{1,2})\s*[:시]\s*(\d{2})?/g)).map(m => [Math.min(23, Number(m[1])), Math.min(59, Number(m[2] || 0))]);
+        const hm = ([h, m]) => String(h).padStart(2, '0') + String(m).padStart(2, '0') + '00';
+        let dates;
+        if (ts.length) { const st = ts[0]; let en = ts[1] && (ts[1][0] * 60 + ts[1][1] > st[0] * 60 + st[1]) ? ts[1] : [st[0] + 1, st[1]]; if (en[0] > 23) en = [23, 59];
+          dates = `${ymd(ev.date)}T${hm(st)}/${ymd(ev.date)}T${hm(en)}`; }
+        else dates = `${ymd(ev.date)}/${ymd(next(ev.date))}`; // 시간 없으면 종일 일정
+        const details = [ev.department && `부서: ${ev.department}`, ev.manager && `담당: ${ev.manager}`, ev.time && !ts.length && `시간: ${ev.time}`, ev.note, ev.link && normLink(ev.link)].filter(Boolean).join('\n');
+        const p = new URLSearchParams({ action: 'TEMPLATE', text: ev.activity || '', dates, ctz: 'Asia/Seoul' });
+        if (ev.location) p.set('location', ev.location);
+        if (details) p.set('details', details);
+        let src = ''; try { src = localStorage.getItem('gcalSrc') || ''; } catch (_) {}
+        if (src) p.set('src', src);
+        return 'https://calendar.google.com/calendar/render?' + p.toString();
+      };
+      const openGcal = (ev) => { if (!ev || !/^\d{4}-\d{2}-\d{2}$/.test(ev.date || '') || !ev.activity) { showToast('날짜와 교육활동내용이 있어야 합니다.', 'error'); return; } window.open(gcalUrl(ev), '_blank', 'noopener'); };
+      const setGcalSrc = () => {
+        let cur = ''; try { cur = localStorage.getItem('gcalSrc') || ''; } catch (_) {}
+        const v = window.prompt('이 컴퓨터에서 일정을 넣을 구글 캘린더 ID를 적어 주세요.\n(구글 캘린더 → 설정 → 해당 캘린더 → "캘린더 통합"의 캘린더 ID)\n비워 두면 기본 캘린더로 열립니다.', cur);
+        if (v === null) return;
+        try { if (v.trim()) localStorage.setItem('gcalSrc', v.trim()); else localStorage.removeItem('gcalSrc'); } catch (_) {}
+        showToast(v.trim() ? '캘린더를 지정했습니다. 열리는 창에서 선택된 캘린더를 확인해 주세요.' : '기본 캘린더로 열립니다.');
+      };
       // 링크: 주소 앞에 http(s):// 가 없으면 붙여서 연다
       const normLink = (u) => { const t = String(u || '').trim(); if (!t) return ''; return /^[a-z][a-z0-9+.-]*:\/\//i.test(t) || /^mailto:/i.test(t) ? t : 'https://' + t; };
       const LinkMark = ({ link, size = 15 }) => link ? <a href={normLink(link)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} title={`링크 열기: ${link}`} className="text-blue-600 hover:text-blue-800 inline-flex align-middle"><Link2 size={size} /></a> : null;
@@ -2303,7 +2329,8 @@ ${t}`;
                         <td className="py-1.5 px-3 text-gray-500 text-[11px] text-center break-words leading-snug">{ev.note}</td>
                         <td className="py-1.5 px-1 text-center"><LinkMark link={ev.link} /></td>
                         <td className="py-1.5 px-2 text-center whitespace-nowrap">
-                          <div className="flex justify-center space-x-2 action-btn">
+                          <div className="flex justify-center space-x-1.5 action-btn">
+                            <button onClick={(e) => { e.stopPropagation(); openGcal(ev); }} className="text-gray-400 hover:text-green-600" title="내 구글 캘린더에 추가"><CalendarPlus size={16}/></button>
                             <button onClick={(e) => { e.stopPropagation(); startEdit(ev); }} className="text-gray-400 hover:text-blue-600" title="수정"><Edit2 size={16}/></button>
                             <button onClick={(e) => { e.stopPropagation(); promptDelete(ev); }} className="text-gray-400 hover:text-red-600" title="삭제"><Trash2 size={16}/></button>
                           </div>
@@ -2370,8 +2397,9 @@ ${t}`;
                           <td className="py-1.5 px-3 text-gray-500 text-[11px] text-center break-words leading-snug">{ev.note}</td>
                         <td className="py-1.5 px-1 text-center"><LinkMark link={ev.link} /></td>
                           <td className="py-1.5 px-2 text-center whitespace-nowrap">
-                            <div className="flex justify-center space-x-2 action-btn">
-                              <button onClick={(e) => { e.stopPropagation(); startEdit(ev); }} className="text-gray-400 hover:text-blue-600" title="수정"><Edit2 size={16}/></button>
+                            <div className="flex justify-center space-x-1.5 action-btn">
+                              <button onClick={(e) => { e.stopPropagation(); openGcal(ev); }} className="text-gray-400 hover:text-green-600" title="내 구글 캘린더에 추가"><CalendarPlus size={16}/></button>
+                            <button onClick={(e) => { e.stopPropagation(); startEdit(ev); }} className="text-gray-400 hover:text-blue-600" title="수정"><Edit2 size={16}/></button>
                               <button onClick={(e) => { e.stopPropagation(); promptDelete(ev); }} className="text-gray-400 hover:text-red-600" title="삭제"><Trash2 size={16}/></button>
                             </div>
                           </td>
@@ -2398,6 +2426,12 @@ ${t}`;
               <div className="flex items-center gap-3">
                 {aiOn && !isEditing && (
                   <button onClick={() => setAiOpen(true)} className="text-sm px-3 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold flex items-center gap-1 shadow" title="메신저 글을 붙여 넣으면 너펑(AI)이 일정을 뽑아 줍니다"><Sparkles size={14}/> 너펑: 글 붙여넣기</button>
+                )}
+                {isEditing && (
+                  <span className="flex items-center gap-1">
+                    <button type="button" onClick={() => openGcal(formData)} className="text-sm px-2.5 py-1 rounded border border-green-300 bg-green-50 text-green-700 hover:bg-green-100 flex items-center gap-1" title="이 일정을 내 구글 캘린더에 추가 (새 창에서 [저장]만 누르면 됩니다)"><CalendarPlus size={14}/> 구글 캘린더</button>
+                    <button type="button" onClick={setGcalSrc} className="p-1 text-gray-400 hover:text-gray-700" title="일정을 넣을 구글 캘린더 지정 (이 컴퓨터에 기억)"><Settings size={14}/></button>
+                  </span>
                 )}
                 {isEditing && (
                   <button onClick={resetForm} className="text-sm text-gray-500 hover:text-gray-700 underline">취소</button>
