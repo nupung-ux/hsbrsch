@@ -153,8 +153,8 @@
   table.tt td.period{width:112px;font-size:15px;color:var(--ink)}
   table.tt th.pn{font-size:14px;color:var(--ink)}
   table.tt th.pn small{display:block;font-size:10px;color:var(--muted);line-height:1}
-  table.tt td.slot.past{opacity:.45}
-  table.tt td.slot.past.lesson,table.tt td.slot.past.lec,table.tt td.slot.past.room,table.tt td.slot.past.book,table.tt td.slot.past.lock{opacity:.5}
+  table.tt td.slot.past{opacity:.35}
+  table.tt td.slot.past.lesson,table.tt td.slot.past.lec,table.tt td.slot.past.room,table.tt td.slot.past.book,table.tt td.slot.past.lock{opacity:.4}
   table.tt td.slot{width:var(--cell);position:relative;user-select:none}
   table.tt td.slot.h{background:var(--holiday);color:var(--danger);font-size:13px}
   table.tt td.slot.e{color:var(--event);text-decoration:underline;text-underline-offset:3px}
@@ -363,7 +363,7 @@ const TEST_Q = DEMO_ONLY ? '' : '?test';
 const APP_ID = SANDBOX ? (ROOM ? `${SANDBOX_BASE}-${ROOM}` : SANDBOX_BASE) : (CFG.timetableAppId || 'school-timetable');
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v12.0';
+const VERSION = 'v12.1';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
