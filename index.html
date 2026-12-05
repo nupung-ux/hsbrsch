@@ -418,7 +418,7 @@ ${t}`;
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col" onClick={e => e.stopPropagation()}>
             <div className="px-5 py-3 border-b flex items-center justify-between bg-indigo-50 rounded-t-xl">
-              <h2 className="font-bold text-indigo-800 flex items-center gap-2"><Sparkles size={18}/> 너펑: 메신저 글로 일정 넣기</h2>
+              <h2 className="font-bold text-indigo-800 flex items-center gap-2"><Sparkles size={18}/> 너펑(AI): 메신저 글로 일정 넣기</h2>
               <button onClick={onClose} className="p-1 text-gray-500 hover:text-gray-800"><X size={20}/></button>
             </div>
             <div className="p-5 overflow-y-auto flex-1 space-y-4">
@@ -2470,7 +2470,7 @@ ${t}`;
               </h2>
               <div className="flex items-center gap-3">
                 {aiOn && !isEditing && (
-                  <button onClick={() => setAiOpen(true)} className="text-sm px-3 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold flex items-center gap-1 shadow" title="메신저 글을 붙여 넣으면 너펑(AI)이 일정을 뽑아 줍니다"><Sparkles size={14}/> 너펑: 글 붙여넣기</button>
+                  <button onClick={() => setAiOpen(true)} className="text-sm px-3 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold flex items-center gap-1 shadow" title="메신저 글을 붙여 넣으면 너펑(AI)이 일정을 뽑아 줍니다"><Sparkles size={14}/> 너펑(AI): 글 붙여넣기</button>
                 )}
                 {isEditing && (
                   <span className="flex items-center gap-1">

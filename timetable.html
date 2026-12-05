@@ -109,8 +109,8 @@
   table.tt td.note.ed:hover{background:#f6f7f9}
   .sec{background:#fff;border:1px solid var(--line);border-radius:10px;margin:14px 18px 0;padding:16px 18px}
   .lecwrap{display:flex;gap:14px;align-items:stretch;padding:0 18px;height:calc(100vh - var(--fixed,53px) - 8px)}
-  .lecwrap .left{flex:0 0 470px;overflow:auto;padding-bottom:20px}
-  .lecwrap .right{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;padding-bottom:12px}
+  .lecwrap .left{flex:8 0 470px;max-width:50%;overflow:auto;padding-bottom:20px}
+  .lecwrap .right{flex:1 1 1000px;min-width:0;display:flex;flex-direction:column;min-height:0;padding-bottom:12px}
   .lecwrap .right .sec{display:flex;flex-direction:column;min-height:0;flex:1}
   .lecwrap .right .ttscroll{overflow:auto;flex:1;min-height:0}
   .lecwrap .sec{margin:14px 0 0}
@@ -444,7 +444,7 @@ const TEST_Q = DEMO_ONLY ? '' : '?test';
 const APP_ID = SANDBOX ? (ROOM ? `${SANDBOX_BASE}-${ROOM}` : SANDBOX_BASE) : (CFG.timetableAppId || 'school-timetable');
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v14.7';
+const VERSION = 'v14.8';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -2223,7 +2223,7 @@ function LectureView({ aiOn, aiCall, log, year, bell, classList, teachers, ctt, 
     <div className="bar">
       <div className="seg">{grades.map(g=><button key={g} className={grade===g?'on':''} onClick={()=>setGrade(g)}>{g==='유'?'유치원':g+'학년'}</button>)}</div>
       <div className="spacer"/>
-      {aiOn && <button className="btn" style={{borderColor:'#8fa8d6',color:'#1e4fb8'}} onClick={()=>setImporting(true)} title="영양·보건·외부강의 전체 수업 시간표를 붙여 넣으면 너펑이 읽어서 한꺼번에 배정합니다"><AiMark/>너펑: 시간표 읽어서 배정</button>}
+      {aiOn && <button className="btn" style={{borderColor:'#8fa8d6',color:'#1e4fb8'}} onClick={()=>setImporting(true)} title="영양·보건·외부강의 전체 수업 시간표를 붙여 넣으면 너펑이 읽어서 한꺼번에 배정합니다"><AiMark/>너펑(AI): 시간표 읽어서 배정</button>}
       <button className="btn primary" disabled={!edit} onClick={()=>setEditing(blank())}>+ 새 강의 배정</button>
     </div>
     {importing && <LectureImport {...{ aiCall, log, year, classList, teachers, ctt, lessons, lectures, canEditLecture, saveLecture, toast }} onClose={()=>setImporting(false)} />}
@@ -2333,7 +2333,7 @@ ${t ? '시간표 글:\n' + t.slice(0, 30000) : ''}`;
       toast(`${n}칸을 배정했습니다. 담임시간표에 반영됐습니다.`); onClose();
     } catch (e) { console.error(e); toast('배정 중 오류: '+(e.message||e), true); } finally { setBusy(false); } };
   const upd = (id, on) => setItems(cur => cur.map(x => x.id===id ? { ...x, on } : x));
-  return <Modal title={<span><AiMark/>너펑: 수업 시간표 읽어서 배정</span>} onClose={onClose} wide>
+  return <Modal title={<span><AiMark/>너펑(AI): 수업 시간표 읽어서 배정</span>} onClose={onClose} wide>
     {!items ? <>
       <p className="hint" style={{marginTop:0}}>영양, 보건, 상담 수업이나 외부강의의 전체 시간표를 붙여 넣으세요. 한글이나 엑셀의 표를 그대로 복사해 붙여도 되고, 화면을 캡처한 그림이나 hwpx 파일을 넣어도 됩니다. 너펑이 반, 날짜, 교시를 읽어 목록으로 보여 주고, 확인한 뒤에만 배정됩니다.</p>
       <div style={{display:'flex',gap:10,alignItems:'center',marginBottom:8,flexWrap:'wrap'}}>
@@ -2366,7 +2366,7 @@ function LectureEditor({ aiOn, aiCall, log, year, bell, classList, teachers, ctt
   const [f, setF] = useState({ ...lec, classes: lec.classes||[], subject: lec.subject||'' });
   const [slots, setSlots] = useState(lec.slots||[]);
   const [wi, setWi] = useState(() => { const all = [ ...(year.semesters?.[1]?.weeks||[]), ...(year.semesters?.[2]?.weeks||[]) ]; const i = all.findIndex(x => TODAY>=x.start && TODAY<addDays(x.start,7)); return i<0 ? 0 : i; });
-  const [range, setRange] = useState('week'); // week | month | sem
+  const [range, setRange] = useState(() => semOfToday(year)===2 ? 'sem2' : 'sem1'); // week | month | sem1 | sem2 | sem — 처음에는 오늘이 든 학기 시간표
   const [month, setMonth] = useState(null);
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState(() => { const per = {}; for (const c of (lec.classes||[])) { const first = (lec.slots||[]).filter(sl=>sl.classId===c).sort((a,b)=>a.date.localeCompare(b.date))[0]; per[c] = first ? { d: (new Date(first.date+'T00:00:00').getDay()+6)%7, p: first.p } : { d: 0, p: 1 }; } return { count: lec.count || 1, startWeek: 0, same: false, per, ev: 'skip' }; });
@@ -2540,8 +2540,9 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
   const shownWeeks = weeks.map((x,i)=>({ ...x, i })).filter(x => range==='sem' ? true : range==='sem1' ? x.sem===1 : range==='sem2' ? x.sem===2 : range==='month' ? Number(x.start.slice(5,7))===Number(month ?? months[0]) : x.i===wi);
   const slotsIn = (cid, wk) => slots.filter(sl=>sl.classId===cid && sl.date>=wk.start && sl.date<addDays(wk.start,7)).sort((a,b)=>a.date.localeCompare(b.date)||a.p-b.p);
   const curWeekIdx = weeks.findIndex(x => TODAY>=x.start && TODAY<addDays(x.start,7));
+  useEffect(() => { const t = setTimeout(() => { const box = document.querySelector('.lecwrap .right .ttscroll'); const el = box?.querySelector(`[data-wi="${curWeekIdx}"]`); if (box && el) box.scrollTop = el.offsetTop - box.offsetTop - 4; }, 150); return () => clearTimeout(t); }, []);
   return <div style={fixedStyle}>
-    {aiOpen && <Modal title={<span><AiMark/>너펑으로 채우기</span>} onClose={()=>setAiOpen(false)}>
+    {aiOpen && <Modal title={<span><AiMark/>너펑(AI)으로 채우기</span>} onClose={()=>setAiOpen(false)}>
       <p className="hint" style={{marginTop:0}}>조건을 말로 적으면 노란 칸을 채웁니다. 배정은 채워진 내용을 확인한 뒤 [반복 일정 배정]을 눌러야 됩니다.</p>
       <p style={{margin:'0 0 8px',padding:'8px 10px',background:'#f3f7ff',borderRadius:6,fontSize:14}}>예) 소프트웨어 교육, 2차시 연속, 반마다 다른 시간, 목요일 또는 금요일, 10월 둘째주부터 4회, 컴퓨터실</p>
       <textarea value={aiText} onChange={e=>setAiText(e.target.value)} disabled={aiBusy} rows={4} autoFocus placeholder="조건을 말로 적기" onKeyDown={e=>{ if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); aiRun(); } }} style={{width:'100%',padding:10,border:'1px solid #d8c46a',background:'#fffbe6',borderRadius:6,font:'inherit',fontSize:15}}/>
@@ -2553,7 +2554,7 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
       <span style={{fontWeight:700,fontSize:17,background:GRADE_COLORS[f.grade],padding:'2px 10px',borderRadius:6}}>{f.grade==='유'?'유치원':f.grade+'학년'}</span>
       <span style={{fontWeight:700,fontSize:17}}>{f.id ? '강의 수정' : '새 강의 배정'}</span>
       <span className="hint">{lecName(f) || '강의명 미입력'} · {slots.length}칸 배정됨</span>
-      {aiOn && <button className="btn" style={{borderColor:'#8fa8d6',color:'#1e4fb8',marginLeft:8}} onClick={()=>setAiOpen(true)} title="조건을 말로 적으면 노란 칸을 채워 줍니다"><AiMark/>너펑으로 채우기</button>}
+      {aiOn && <button className="btn" style={{borderColor:'#8fa8d6',color:'#1e4fb8',marginLeft:8}} onClick={()=>setAiOpen(true)} title="조건을 말로 적으면 노란 칸을 채워 줍니다"><AiMark/>너펑(AI)으로 채우기</button>}
       <div className="spacer"/>
       {f.id && <button className="btn danger" onClick={del}>삭제</button>}
       <button className="btn" onClick={onClose}>닫기</button>
