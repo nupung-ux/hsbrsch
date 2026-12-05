@@ -330,7 +330,10 @@
       const body = { contents: [{ role: 'user', parts: [{ text: String(user || '') }, ...(images || []).slice(0, 6).map(im => ({ inlineData: { mimeType: im.mime || 'image/jpeg', data: im.data } }))] }], generationConfig: { temperature: 0.2, responseMimeType: json ? 'application/json' : 'text/plain' } };
       if (system) body.systemInstruction = { parts: [{ text: String(system) }] };
       const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), timeout);
-      const call = async m => { const r = await fetch(`${GEM_BASE}/${m}:generateContent?key=${encodeURIComponent(key)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal }); return { code: r.status, data: await r.json().catch(() => ({})) }; };
+      // 빠르게: 표 읽기·일정 뽑기에는 깊은 추론이 필요 없으므로 "생각" 단계를 최소로 줄인다 (기본값은 느림). 모델이 그 설정을 거부하면 한 단계씩 풀어서 다시 보낸다.
+      const thinkOpts = m => gemVer(m) >= 3 ? [{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, null] : gemVer(m) >= 2.5 ? [{ thinkingBudget: 0 }, null] : [null];
+      const post = async (m, tc) => { const b = tc ? { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: tc } } : body; const r = await fetch(`${GEM_BASE}/${m}:generateContent?key=${encodeURIComponent(key)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: ctrl.signal }); return { code: r.status, data: await r.json().catch(() => ({})) }; };
+      const call = async m => { let res; for (const tc of thinkOpts(m)) { res = await post(m, tc); if (!(res.code === 400 && tc && /think/i.test(res.data.error?.message || ''))) break; } return res; };
       const busyCode = c => c === 503 || c === 429;
       try {
         let model = ''; try { model = localStorage.getItem('gemModel') || ''; } catch {}
@@ -655,7 +658,7 @@ ${t}`;
       }, [user]);
       const aiOn = !!(aiCfg && aiCfg.enabled && (aiCfg.apiKey || aiCfg.proxyUrl));
       const aiCall = async ({ system, user: u, json }) => {
-        if (aiCfg.apiKey) return geminiDirect(aiCfg.apiKey, { system, user: u, json, timeout: 45000 });
+        if (aiCfg.apiKey) return geminiDirect(aiCfg.apiKey, { system, user: u, json, timeout: 90000 });
         const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 45000);
         let r; try { r = await fetch(aiCfg.proxyUrl, { method: 'POST', body: JSON.stringify({ system, user: u, json: !!json }), signal: ctrl.signal }); }
         catch (e) { throw new Error(e.name === 'AbortError' ? 'AI 응답이 45초 안에 오지 않았습니다.' : '중계 서버에 연결할 수 없습니다.'); } finally { clearTimeout(tm); }

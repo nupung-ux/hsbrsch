@@ -431,7 +431,7 @@ const TEST_Q = DEMO_ONLY ? '' : '?test';
 const APP_ID = SANDBOX ? (ROOM ? `${SANDBOX_BASE}-${ROOM}` : SANDBOX_BASE) : (CFG.timetableAppId || 'school-timetable');
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v14.0';
+const VERSION = 'v14.1';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -831,7 +831,7 @@ function App() {
   const log = (action, detail) => addDoc(cref('logs'), { at: nowIso(), by: editorName(), email: email||null, action, detail }).catch(()=>{});
   // ----- AI 도우미: 앱스스크립트 중계를 거쳐 Gemini 호출 -----
   const aiOn = !!(ai?.enabled && (ai?.apiKey || ai?.proxyUrl));
-  const aiCall = async ({ system, user, json, ping, images, timeout = 40000 }) => {
+  const aiCall = async ({ system, user, json, ping, images, timeout = 60000 }) => {
     if (ai?.apiKey) return geminiDirect(ai.apiKey, { system, user, json, images, timeout }); // 설정에 넣은 API 키로 바로 호출
     if (!ai?.proxyUrl) throw new Error('Gemini API 키가 설정되지 않았습니다.');
     const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), timeout);
@@ -1448,7 +1448,10 @@ async function geminiDirect(key, { system, user, json, images, timeout = 40000 }
   const body = { contents: [{ role: 'user', parts: [{ text: String(user || '') }, ...(images || []).slice(0, 6).map(im => ({ inlineData: { mimeType: im.mime || 'image/jpeg', data: im.data } }))] }], generationConfig: { temperature: 0.2, responseMimeType: json ? 'application/json' : 'text/plain' } };
   if (system) body.systemInstruction = { parts: [{ text: String(system) }] };
   const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), timeout);
-  const call = async m => { const r = await fetch(`${GEM_BASE}/${m}:generateContent?key=${encodeURIComponent(key)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal }); return { code: r.status, data: await r.json().catch(() => ({})) }; };
+  // 빠르게: 표 읽기·일정 뽑기에는 깊은 추론이 필요 없으므로 "생각" 단계를 최소로 줄인다 (기본값은 느림). 모델이 그 설정을 거부하면 한 단계씩 풀어서 다시 보낸다.
+  const thinkOpts = m => gemVer(m) >= 3 ? [{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, null] : gemVer(m) >= 2.5 ? [{ thinkingBudget: 0 }, null] : [null];
+  const post = async (m, tc) => { const b = tc ? { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: tc } } : body; const r = await fetch(`${GEM_BASE}/${m}:generateContent?key=${encodeURIComponent(key)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: ctrl.signal }); return { code: r.status, data: await r.json().catch(() => ({})) }; };
+  const call = async m => { let res; for (const tc of thinkOpts(m)) { res = await post(m, tc); if (!(res.code === 400 && tc && /think/i.test(res.data.error?.message || ''))) break; } return res; };
   const busyCode = c => c === 503 || c === 429;
   try {
     let model = ''; try { model = localStorage.getItem('gemModel') || ''; } catch {}
