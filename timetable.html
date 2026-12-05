@@ -431,7 +431,7 @@ const TEST_Q = DEMO_ONLY ? '' : '?test';
 const APP_ID = SANDBOX ? (ROOM ? `${SANDBOX_BASE}-${ROOM}` : SANDBOX_BASE) : (CFG.timetableAppId || 'school-timetable');
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v13.5';
+const VERSION = 'v13.6';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -831,10 +831,10 @@ function App() {
   const log = (action, detail) => addDoc(cref('logs'), { at: nowIso(), by: editorName(), email: email||null, action, detail }).catch(()=>{});
   // ----- AI 도우미: 앱스스크립트 중계를 거쳐 Gemini 호출 -----
   const aiOn = !!(ai?.enabled && ai?.proxyUrl);
-  const aiCall = async ({ system, user, json, ping }) => {
+  const aiCall = async ({ system, user, json, ping, timeout = 40000 }) => {
     if (!ai?.proxyUrl) throw new Error('AI 중계 주소가 설정되지 않았습니다.');
-    const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 40000);
-    let r; try { r = await fetch(ai.proxyUrl, { method:'POST', body: JSON.stringify({ system, user, json: !!json, ping: !!ping }), signal: ctrl.signal }); } catch (e) { throw new Error(e.name==='AbortError' ? 'AI 응답이 40초 안에 오지 않았습니다.' : '중계 서버에 연결할 수 없습니다. 주소와 배포(액세스: 모든 사용자)를 확인해 주세요.'); } finally { clearTimeout(tm); }
+    const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), timeout);
+    let r; try { r = await fetch(ai.proxyUrl, { method:'POST', body: JSON.stringify({ system, user, json: !!json, ping: !!ping }), signal: ctrl.signal }); } catch (e) { throw new Error(e.name==='AbortError' ? `AI 응답이 ${Math.round(timeout/1000)}초 안에 오지 않았습니다.` : '중계 서버에 연결할 수 없습니다. 주소와 배포(액세스: 모든 사용자)를 확인해 주세요.'); } finally { clearTimeout(tm); }
     let data; try { data = await r.json(); } catch { throw new Error('중계 서버 응답을 읽을 수 없습니다. 웹 앱으로 배포됐는지, 주소가 /exec 로 끝나는지 확인해 주세요.'); }
     if (data.error) throw new Error(data.error);
     return data;
@@ -2132,6 +2132,7 @@ function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBla
 function LectureView({ aiOn, aiCall, log, year, bell, classList, teachers, ctt, lessons, lectures, bookings, canEditLecture, saveLecture, deleteLecture, toast, setModal, defaultGrade }) {
   const [grade, setGrade] = useState(defaultGrade ? String(defaultGrade) : '6');
   const [editing, setEditing] = useState(null);
+  const [importing, setImporting] = useState(false);
   const grades = ['1','2','3','4','5','6','유'];
   const semLabel = l => { const ss = l.sems?.length ? l.sems : [l.sem||1]; return ss.length>1 ? '1~2학기' : `${ss[0]}학기`; };
   const list = Object.values(lectures).filter(l=>String(l.grade)===grade).sort((a,b)=>((a.sems?.[0]||a.sem||1)-(b.sems?.[0]||b.sem||1))||(a.name||'').localeCompare(b.name||''));
@@ -2143,8 +2144,10 @@ function LectureView({ aiOn, aiCall, log, year, bell, classList, teachers, ctt, 
     <div className="bar">
       <div className="seg">{grades.map(g=><button key={g} className={grade===g?'on':''} onClick={()=>setGrade(g)}>{g==='유'?'유치원':g+'학년'}</button>)}</div>
       <div className="spacer"/>
+      {aiOn && <button className="btn" style={{borderColor:'#8fa8d6',color:'#1e4fb8'}} onClick={()=>setImporting(true)} title="영양·보건·외부강의 전체 수업 시간표를 붙여 넣으면 너펑이 읽어서 한꺼번에 배정합니다"><AiMark/>너펑: 시간표 읽어서 배정</button>}
       <button className="btn primary" disabled={!edit} onClick={()=>setEditing(blank())}>+ 새 강의 배정</button>
     </div>
+    {importing && <LectureImport {...{ aiCall, log, year, classList, teachers, ctt, lessons, lectures, canEditLecture, saveLecture, toast }} onClose={()=>setImporting(false)} />}
     <div className="sec" style={{padding:0,overflow:'hidden'}}>
       <div style={{padding:'12px 16px',borderBottom:'1px solid var(--line)',display:'flex',alignItems:'center',gap:10}}>
         <span style={{fontWeight:700,fontSize:17,background:GRADE_COLORS[grade],padding:'2px 10px',borderRadius:6}}>{grade==='유'?'유치원':grade+'학년'}</span>
@@ -2163,6 +2166,117 @@ function LectureView({ aiOn, aiCall, log, year, bell, classList, teachers, ctt, 
   </>;
 }
 
+// ===== 너펑(AI): 전체 수업 시간표(영양·보건·외부강의) 읽어서 한꺼번에 배정 =====
+// AI는 글에서 "어느 반이 몇 월 며칠 몇 교시"만 뽑는다. 겹침 검사와 저장은 프로그램이 하고, 확인한 뒤에만 배정된다.
+const AI_LECIMP_SYSTEM = `당신은 초등학교 시간표 도우미 "너펑"입니다. 영양·보건·상담 수업이나 외부강의의 전체 수업 시간표(표를 복사한 글)를 읽고, 수업 한 시간마다 한 항목으로 뽑아 JSON 한 개만 출력합니다 (설명 문장 금지).
+{"items":[{"k":"영양|보건|상담|외부강의","n":"강의명(외부강의만, 아니면 빈칸)","c":"4-1","d":"YYYY-MM-DD","p":3,"t":"강사·담당(있으면)"}],"reply":"무엇을 몇 건 읽었는지, 못 읽은 것이 있으면 무엇인지 한두 문장"}
+규칙:
+1. c는 반드시 주어진 학급 목록의 표기("학년-반")로. "4학년 1반", "4-1", "41", "4.1" 모두 "4-1". 유치원 반은 목록의 표기 그대로.
+2. d는 날짜. 연도가 없으면 주어진 학년도와 학기 기간에 맞는 연도. 요일이 함께 있으면 요일이 맞는 날짜를 고른다.
+3. p는 교시 숫자(1~6). "3~4교시"처럼 연속이면 교시마다 한 항목씩.
+4. 한 칸에 여러 반이 있으면 반마다 한 항목씩. "4학년 전체"처럼 학년 전체면 그 학년 모든 반.
+5. k는 글의 제목·내용으로 판단. 사용자가 종류를 정해 주면 그대로 쓴다. 영양·보건·상담이 아니면 "외부강의"로 하고 n에 강의명.
+6. 날짜 없이 요일과 교시만 있는 표는, 글에 기간(몇 월 며칠부터 며칠까지, 또는 몇 주차)이 있으면 그 기간의 해당 요일마다 펼치고, 기간이 없으면 뽑지 말고 reply에 알린다.
+7. 날짜나 반, 교시를 알 수 없는 줄은 뽑지 않는다. 추측해서 채우지 않는다.`;
+async function hwpxToText(file) {
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const secs = Object.keys(zip.files).filter(p => /^Contents\/section\d+\.xml$/i.test(p)).sort();
+  const out = [];
+  for (const p of secs) { const dom = new DOMParser().parseFromString(await zip.file(p).async('string'), 'application/xml');
+    const txt = el => Array.from(el.getElementsByTagNameNS('*', 't')).map(t => t.textContent || '').join('').replace(/\s+/g, ' ').trim();
+    const inTbl = n => { for (let x = n.parentNode; x; x = x.parentNode) if (x.localName === 'tbl') return true; return false; };
+    for (const pEl of Array.from(dom.getElementsByTagNameNS('*', 'p'))) { if (inTbl(pEl)) continue; if (pEl.getElementsByTagNameNS('*', 'tbl').length) continue; const t = txt(pEl); if (t) out.push(t); }
+    for (const tbl of Array.from(dom.getElementsByTagNameNS('*', 'tbl'))) { if (inTbl(tbl)) continue; out.push('[표]');
+      for (const tr of Array.from(tbl.children).filter(n => n.localName === 'tr')) out.push(Array.from(tr.children).filter(n => n.localName === 'tc').map(tc => txt(tc)).join('\t')); } }
+  return out.join('\n');
+}
+function LectureImport({ aiCall, log, year, classList, teachers, ctt, lessons, lectures, canEditLecture, saveLecture, toast, onClose }) {
+  const [text, setText] = useState(''); const [kind, setKind] = useState(''); const [busy, setBusy] = useState(false);
+  const [items, setItems] = useState(null); const [reply, setReply] = useState(''); const [err, setErr] = useState('');
+  const fileRef = useRef();
+  const tById = Object.fromEntries(teachers.map(t=>[t.id,t]));
+  const dow = iso => ['일','월','화','수','목','금','토'][new Date(iso+'T00:00:00').getDay()];
+  const semRange = k => { const w = year.semesters?.[k]?.weeks||[]; return w.length ? `${w[0].start} ~ ${addDays(w.at(-1).start, 4)}` : '(없음)'; };
+  // 한 칸 검사: hard = 배정 불가, soft = 확인 필요
+  const check = (it, seen) => {
+    if (!classList.includes(it.classId)) return { hard: '없는 학급' };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(it.date) || isNaN(new Date(it.date+'T00:00:00'))) return { hard: '날짜 오류' };
+    if (!(it.p>=1 && it.p<=6)) return { hard: '교시 오류' };
+    if (!canEditLecture(gradeOf(it.classId))) return { hard: '이 학년 배정 권한 없음' };
+    const key = slotKey(it.date, it.p); const sem = semOfDate(year, it.date); const T = ctt[`${it.classId}_${sem}`]; const weeks = year.semesters?.[sem]?.weeks||[];
+    if (!weeks.some(w=>weekHas(w, it.date)) || [0,6].includes(new Date(it.date+'T00:00:00').getDay())) return { hard: '학기 밖이거나 주말' };
+    const cell = T?.cells?.[key] || (!T ? { t:'', k:'n' } : null);
+    if (!cell) return { hard: '그 교시 수업 없음' };
+    if (cell.k==='h') return { hard: `휴업일·행사(${cell.t||''})` };
+    for (const o of Object.values(lectures)) if ((o.slots||[]).some(sl=>sl.classId===it.classId && slotKey(sl.date,sl.p)===key)) return (o.kind===it.kind && lecName(o)===lecName({ kind: it.kind, name: it.name })) ? { hard: '이미 배정됨' } : { hard: `${o.kind} ${lecName(o)} 있음` };
+    const sk = it.classId+'|'+key; if (seen.has(sk)) return { hard: '글 안에서 중복' }; seen.add(sk);
+    const soft = []; const les = lessons[`${it.classId}_${sem}`]?.slots?.[key]; if (les) soft.push(`전담 ${les.t}${tById[les.teacherId]?' '+tById[les.teacherId].name:''}와 겹침`);
+    if (cell.k==='e') soft.push(`행사(${cell.ev||cell.t}) 시간`);
+    return { soft };
+  };
+  const run = async () => { const t = text.trim(); if (!t || busy) return; setBusy(true); setErr(''); setItems(null);
+    try {
+      const user = `오늘: ${TODAY}(${dow(TODAY)}) · ${year.year}학년도
+1학기: ${semRange(1)} / 2학기: ${semRange(2)}
+학급 목록: ${classList.join(', ')}
+${kind ? '종류(사용자 지정): '+kind : '종류: 글에서 판단'}
+
+시간표 글:
+${t.slice(0, 30000)}`;
+      const res = await aiCall({ system: AI_LECIMP_SYSTEM, user, json: true, timeout: 120000 });
+      let out; try { out = JSON.parse(String(res.text||'').replace(/^\s*```(json)?/i,'').replace(/```\s*$/,'')); } catch { throw new Error('너펑의 답을 해석하지 못했습니다. 글이 너무 길면 나눠서 보내 주세요.'); }
+      log('AI 요청', `외부강의 시간표 읽기 (${t.length}자)`);
+      const seen = new Set(); const KINDS = ['영양','보건','상담','외부강의'];
+      const list = (Array.isArray(out.items) ? out.items : []).slice(0, 600).map((x, i) => { const it = { id:i, kind: kind || (KINDS.includes(x.k) ? x.k : '외부강의'), name: String(x.n||'').trim(), classId: String(x.c||'').trim(), date: String(x.d||''), p: Number(x.p), instructor: String(x.t||'').trim() };
+        const r = check(it, seen); return { ...it, hard: r.hard || '', soft: (r.soft||[]).join(', '), on: !r.hard }; })
+        .sort((a,b)=>a.date.localeCompare(b.date)||a.p-b.p||a.classId.localeCompare(b.classId));
+      setItems(list); setReply(out.reply||''); if (!list.length) setErr('배정할 수업을 찾지 못했습니다.');
+    } catch (e) { setErr(e.message||String(e)); } finally { setBusy(false); } };
+  const onFile = async e => { const file = e.target.files?.[0]; e.target.value=''; if (!file) return;
+    try { if (/\.hwpx$/i.test(file.name)) setText(await hwpxToText(file)); else if (/\.(txt|csv|tsv)$/i.test(file.name)) setText(await file.text()); else if (/\.hwp$/i.test(file.name)) toast('hwp는 읽을 수 없습니다. 한글에서 hwpx로 저장하거나 표를 복사해 붙여 넣어 주세요.', true); else toast('hwpx, txt, csv 파일만 읽습니다. 엑셀은 표를 복사해 붙여 넣어 주세요.', true); }
+    catch (er) { toast('파일을 읽지 못했습니다: '+(er.message||er), true); } };
+  const sel = (items||[]).filter(x=>x.on);
+  const groups = useMemo(() => { const m = {}; for (const x of sel) { const k = `${x.kind}|${lecName({kind:x.kind,name:x.name})}|${gradeOf(x.classId)}`; (m[k]=m[k]||[]).push(x); } return m; }, [items]);
+  const commit = async () => { if (!sel.length || busy) return; setBusy(true);
+    try { let n = 0;
+      for (const [k, arr] of Object.entries(groups)) { const [kd, nm, grade] = k.split('|');
+        const ex = Object.values(lectures).find(l => l.kind===kd && lecName(l)===nm && String(l.grade)===grade);
+        const have = new Set((ex?.slots||[]).map(sl=>sl.classId+'|'+sl.date+'|'+sl.p));
+        const add = arr.filter(x=>!have.has(x.classId+'|'+x.date+'|'+x.p)).map(x=>({ classId:x.classId, date:x.date, p:x.p }));
+        const slots = [...(ex?.slots||[]), ...add].sort((a,b)=>a.date.localeCompare(b.date)||a.p-b.p);
+        const sems = Array.from(new Set(slots.map(sl=>semOfDate(year, sl.date)))).sort();
+        const base = ex || { kind:kd, name: kd==='외부강의' ? nm : kd, subject:'', grade, instructor: arr.find(x=>x.instructor)?.instructor || '', room:'', session:1, classes: classList.filter(c=>gradeOf(c)===grade) };
+        await saveLecture({ ...base, slots, sem: sems[0]||1, sems }); n += add.length; }
+      toast(`${n}칸을 배정했습니다. 담임시간표에 반영됐습니다.`); onClose();
+    } catch (e) { console.error(e); toast('배정 중 오류: '+(e.message||e), true); } finally { setBusy(false); } };
+  const upd = (id, on) => setItems(cur => cur.map(x => x.id===id ? { ...x, on } : x));
+  return <Modal title={<span><AiMark/>너펑: 수업 시간표 읽어서 배정</span>} onClose={onClose} wide>
+    {!items ? <>
+      <p className="hint" style={{marginTop:0}}>영양, 보건, 상담 수업이나 외부강의의 전체 시간표를 붙여 넣으세요. 한글이나 엑셀의 표를 그대로 복사해 붙여도 되고, hwpx 파일을 골라도 됩니다. 너펑이 반, 날짜, 교시를 읽어 목록으로 보여 주고, 확인한 뒤에만 배정됩니다.</p>
+      <div style={{display:'flex',gap:10,alignItems:'center',marginBottom:8,flexWrap:'wrap'}}>
+        <label>종류 <select value={kind} onChange={e=>setKind(e.target.value)}><option value="">글에서 판단</option><option>영양</option><option>보건</option><option>상담</option><option>외부강의</option></select></label>
+        <input ref={fileRef} type="file" accept=".hwpx,.txt,.csv,.tsv,.hwp" style={{display:'none'}} onChange={onFile}/>
+        <button className="btn" onClick={()=>fileRef.current.click()}>파일에서 불러오기 (hwpx)</button>
+      </div>
+      <textarea value={text} onChange={e=>setText(e.target.value)} rows={14} placeholder={'예)\n보건 수업 시간표\n12월 8일(화) 2교시 4-1, 3교시 4-2\n12월 9일(수) 1교시 5-1 …'} style={{width:'100%',padding:10,border:'1px solid var(--line-strong)',borderRadius:6,font:'inherit',fontSize:14}}/>
+      {err && <p className="warn">{err}</p>}
+      <div className="row"><button className="btn" onClick={onClose}>닫기</button><button className="btn primary" disabled={busy || !text.trim()} onClick={run}>{busy ? '너펑이 읽는 중… (길면 1분쯤 걸립니다)' : '너펑에게 보내기'}</button></div>
+    </> : <>
+      {reply && <p style={{margin:'0 0 8px',padding:'8px 10px',background:'#f3f7ff',borderRadius:6}}>{reply}</p>}
+      {err && <p className="warn">{err}</p>}
+      <p className="hint" style={{margin:'0 0 8px'}}>읽은 {items.length}칸 중 <b>{sel.length}칸</b> 배정 예정{items.some(x=>x.hard) && `, ${items.filter(x=>x.hard).length}칸은 배정 불가`}{items.some(x=>!x.hard&&x.soft) && `, ${items.filter(x=>!x.hard&&x.soft).length}칸은 확인 필요(겹침)`}. 묶음: {Object.entries(groups).map(([k,a])=>{ const [kd,nm,g]=k.split('|'); return `${g}학년 ${nm} ${a.length}칸`; }).join(' · ') || '없음'}</p>
+      <div style={{maxHeight:'50vh',overflow:'auto',border:'1px solid var(--line)',borderRadius:6}}>
+        <table className="form"><thead><tr><th style={{width:36}}></th><th>날짜</th><th>교시</th><th>학급</th><th>종류</th><th>상태</th></tr></thead>
+          <tbody>{items.map(x => <tr key={x.id} style={x.hard ? {opacity:.55} : undefined}>
+            <td><input type="checkbox" style={{width:'auto'}} checked={x.on} disabled={!!x.hard} onChange={e=>upd(x.id, e.target.checked)}/></td>
+            <td style={{whiteSpace:'nowrap'}}>{/^\d{4}-\d{2}-\d{2}$/.test(x.date) ? fmtDate(x.date) : x.date}</td><td>{x.p}교시</td><td>{classList.includes(x.classId) ? classLabel(x.classId) : x.classId}</td>
+            <td><span className={'tag'+(x.kind!=='외부강의'?' b':'')}>{x.kind}</span> {x.kind==='외부강의' && x.name}</td>
+            <td>{x.hard ? <span className="warn">배정 불가: {x.hard}</span> : x.soft ? <span style={{color:'#b45309'}}>확인: {x.soft}</span> : <span className="hint">배정 가능</span>}</td></tr>)}</tbody></table>
+      </div>
+      <div className="row"><button className="btn" onClick={()=>{ setItems(null); setErr(''); }}>← 글 다시 넣기</button><button className="btn" onClick={onClose}>닫기</button><button className="btn primary" disabled={busy || !sel.length} onClick={commit}>{busy ? '배정 중…' : `선택한 ${sel.length}칸 배정`}</button></div>
+    </>}
+  </Modal>;
+}
 function LectureEditor({ aiOn, aiCall, log, year, bell, classList, teachers, ctt, lessons, lectures, bookings, lec, onClose, saveLecture, deleteLecture, toast, setModal }) {
   const [f, setF] = useState({ ...lec, classes: lec.classes||[], subject: lec.subject||'' });
   const [slots, setSlots] = useState(lec.slots||[]);
