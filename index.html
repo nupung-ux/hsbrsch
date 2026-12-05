@@ -315,18 +315,20 @@
         return { rows: uniq, kind, schoolYear, skipped };
       };
 
-// ===== Gemini 직접 호출 (API 키를 설정에 넣어 쓰는 방식) =====
+    // ===== Gemini 직접 호출 (API 키를 설정에 넣어 쓰는 방식) =====
     const GEM_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
     const gemVer = n => { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : 0; };
+    // 이 키로 쓸 수 있는 글·그림용 모델을 최신 순으로. 세대마다 이름 규칙이 달라서(flash, 4세대의 hydrogen 등) 이름으로 고르지 않고 차례로 시도해 되는 것을 쓴다.
     async function gemModels(key) {
       const r = await fetch(`${GEM_BASE}?key=${encodeURIComponent(key)}&pageSize=200`); const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(r.status === 400 || r.status === 403 ? 'API 키가 올바르지 않거나 이 사이트에서 쓸 수 없게 제한되어 있습니다.' : `Gemini 오류 ${r.status}: ${d.error?.message || ''}`);
       const names = (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', ''))
-        .filter(n => /^gemini-\d/.test(n) && /flash/.test(n) && !/preview|exp|image|tts|audio|live|thinking|8b/.test(n));
-      names.sort((a, b) => (gemVer(b) - gemVer(a)) || ((/lite/.test(a) ? 1 : 0) - (/lite/.test(b) ? 1 : 0)) || (a.length - b.length)); // 최신 세대, 기본 모델 먼저, lite는 예비
+        .filter(n => /^gemini-\d/.test(n) && !/pro|ultra|preview|exp|image|tts|audio|live|thinking|8b|embed|vision|robot|computer/.test(n));
+      names.sort((a, b) => (Math.floor(gemVer(b)) - Math.floor(gemVer(a))) || (gemVer(b) - gemVer(a)) || ((/lite/.test(a) ? 1 : 0) - (/lite/.test(b) ? 1 : 0)) || a.localeCompare(b));
       return names;
     }
-    async function geminiDirect(key, { system, user, json, images, timeout = 40000 }) {
+    // opts.model: 설정에 저장된 모델(있으면 먼저). 안 되면(없어짐·이 키로 못 씀·혼잡) 목록의 다음 모델로 넘어간다.
+    async function geminiDirect(key, { system, user, json, images, model: prefer, timeout = 40000 }) {
       const body = { contents: [{ role: 'user', parts: [{ text: String(user || '') }, ...(images || []).slice(0, 6).map(im => ({ inlineData: { mimeType: im.mime || 'image/jpeg', data: im.data } }))] }], generationConfig: { temperature: 0.2, responseMimeType: json ? 'application/json' : 'text/plain' } };
       if (system) body.systemInstruction = { parts: [{ text: String(system) }] };
       const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), timeout);
@@ -334,21 +336,23 @@
       const thinkOpts = m => gemVer(m) >= 3 ? [{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, null] : gemVer(m) >= 2.5 ? [{ thinkingBudget: 0 }, null] : [null];
       const post = async (m, tc) => { const b = tc ? { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: tc } } : body; const r = await fetch(`${GEM_BASE}/${m}:generateContent?key=${encodeURIComponent(key)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: ctrl.signal }); return { code: r.status, data: await r.json().catch(() => ({})) }; };
       const call = async m => { let res; for (const tc of thinkOpts(m)) { res = await post(m, tc); if (!(res.code === 400 && tc && /think/i.test(res.data.error?.message || ''))) break; } return res; };
-      const busyCode = c => c === 503 || c === 429;
+      const keyBad = res => res.code === 400 && /API key/i.test(res.data.error?.message || '');
+      const skip = res => [404, 403, 429, 503, 500].includes(res.code) || (res.code === 400 && !keyBad(res)); // 이 모델은 지금 못 씀 → 다음 모델
       try {
-        let model = ''; try { model = localStorage.getItem('gemModel') || ''; } catch {}
-        let list = null; if (!model) { list = await gemModels(key); model = list[0]; if (!model) throw new Error('쓸 수 있는 Gemini 모델을 찾지 못했습니다.'); }
-        let res = await call(model);
-        if (res.code === 404) { list = await gemModels(key); model = list[0]; res = await call(model); }
-        if (busyCode(res.code)) { await new Promise(r => setTimeout(r, 1200)); res = await call(model); }
-        if (busyCode(res.code)) { list = list || await gemModels(key); for (const m of list.filter(x => x !== model).slice(0, 4)) { res = await call(m); if (!busyCode(res.code)) { model = m; break; } } }
-        if (busyCode(res.code)) throw new Error('AI 서버가 지금 혼잡하거나 무료 사용 한도에 걸렸습니다. 잠시 후 다시 보내 주세요.');
-        if (res.code === 400 && /API key/i.test(res.data.error?.message || '')) throw new Error('API 키가 올바르지 않습니다. 설정 › 너펑(AI)에서 키를 다시 확인해 주세요.');
-        if (res.code !== 200) throw new Error(`Gemini 오류 ${res.code}: ${res.data.error?.message || ''}`);
+        let first = prefer || ''; if (!first) { try { first = localStorage.getItem('gemModel') || ''; } catch {} }
+        let list = null; if (!first) { list = await gemModels(key); first = list[0]; if (!first) throw new Error('쓸 수 있는 Gemini 모델을 찾지 못했습니다.'); }
+        let model = first; let res = await call(model);
+        if (res.code === 429 || res.code === 503) { await new Promise(r => setTimeout(r, 1200)); res = await call(model); }
+        const tried = [model];
+        if (res.code !== 200 && skip(res)) { list = list || await gemModels(key);
+          for (const m of list.filter(x => x !== first).slice(0, 8)) { model = m; tried.push(m); res = await call(m); if (res.code === 200 || !skip(res)) break; } }
+        if (keyBad(res)) throw new Error('API 키가 올바르지 않습니다. 설정 › 너펑(AI)에서 키를 다시 확인해 주세요.');
+        if (res.code === 429 || res.code === 503) throw new Error('AI 서버가 지금 혼잡하거나 무료 사용 한도에 걸렸습니다. 잠시 후 다시 보내 주세요.');
+        if (res.code !== 200) throw new Error(`Gemini 오류 ${res.code}: ${res.data.error?.message || ''} (시도한 모델: ${tried.join(', ')})`);
         try { localStorage.setItem('gemModel', model); } catch {}
-        const cand = (res.data.candidates || [])[0] || {}; const text = (cand.content?.parts || []).map(p => p.text || '').join('');
+        const cand = (res.data.candidates || [])[0] || {}; const text = (cand.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
         if (!text) throw new Error('응답이 비어 있습니다' + (cand.finishReason ? ` (${cand.finishReason})` : '') + '.');
-        return { text, model, v: 2 };
+        return { text, model, tried, v: 2 };
       } catch (e) { if (e.name === 'AbortError') throw new Error(`AI 응답이 ${Math.round(timeout / 1000)}초 안에 오지 않았습니다.`); if (e instanceof TypeError) throw new Error('Gemini에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요.'); throw e; }
       finally { clearTimeout(tm); }
     }
@@ -658,7 +662,7 @@ ${t}`;
       }, [user]);
       const aiOn = !!(aiCfg && aiCfg.enabled && (aiCfg.apiKey || aiCfg.proxyUrl));
       const aiCall = async ({ system, user: u, json }) => {
-        if (aiCfg.apiKey) return geminiDirect(aiCfg.apiKey, { system, user: u, json, timeout: 90000 });
+        if (aiCfg.apiKey) return geminiDirect(aiCfg.apiKey, { system, user: u, json, timeout: 90000, model: aiCfg.model || aiCfg.modelAuto || '' });
         const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 45000);
         let r; try { r = await fetch(aiCfg.proxyUrl, { method: 'POST', body: JSON.stringify({ system, user: u, json: !!json }), signal: ctrl.signal }); }
         catch (e) { throw new Error(e.name === 'AbortError' ? 'AI 응답이 45초 안에 오지 않았습니다.' : '중계 서버에 연결할 수 없습니다.'); } finally { clearTimeout(tm); }
