@@ -440,7 +440,7 @@ const TEST_Q = DEMO_ONLY ? '' : '?test';
 const APP_ID = SANDBOX ? (ROOM ? `${SANDBOX_BASE}-${ROOM}` : SANDBOX_BASE) : (CFG.timetableAppId || 'school-timetable');
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v14.5';
+const VERSION = 'v14.6';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -2454,7 +2454,10 @@ function LectureEditor({ aiOn, aiCall, log, year, bell, classList, teachers, ctt
       }
       if (n < pl.count) skipped.push(`${classCode(cid)}: ${pl.count}회 중 ${n}회만 배정됨 (학기 주차 부족)`);
     }
-    const apply = () => { setSlots(made); setF(x=>({ ...x, count: pl.count })); setModal(null); setRange('sem'); toast(`${made.length}칸 배정했습니다. 학기 전체 시간표에서 확인하고 필요하면 칸을 눌러 수정하세요.`); };
+    const apply = () => { setSlots(made); setF(x=>({ ...x, count: pl.count })); setModal(null); const sw = weeks[pl.startWeek]; setRange(sw?.sem===2 ? 'sem2' : 'sem1'); setWi(pl.startWeek);
+      // 3번 시간표를 시작 주가 맨 위에 오도록 넘긴다
+      setTimeout(() => { const box = document.querySelector('.lecwrap .right .ttscroll'); const el = box?.querySelector(`[data-wi="${pl.startWeek}"]`); if (box && el) box.scrollTop = el.offsetTop - box.offsetTop - 4; }, 120);
+      toast(`${made.length}칸 배정했습니다. 시작 주부터 학기 시간표에서 확인하고 필요하면 칸을 눌러 수정하세요.`); };
     setModal({ type:'confirm', title:'일정 미리보기', body:<div style={{maxHeight:'55vh',overflow:'auto'}}>
       <p style={{margin:'0 0 8px'}}>{f0.classes.map(c=>classCode(c)).join(', ')} 각 <b>{pl.count}회</b>, {weeks[pl.startWeek]?.sem}학기 {weeks[pl.startWeek]?.label}부터 → 총 <b>{made.length}</b>칸{f0.session===2?' (2차시 연속 포함)':''}</p>
       {skipped.length>0 && <div style={{marginBottom:8}}><b className="warn">건너뛴 주 ({skipped.length})</b> — 휴업·다른 강의{pl.les!=='use'?'·전담':''}{pl.ev==='skip'?'·행사':''}와 겹쳐 다음 주로 밀었습니다{skipped.slice(0,12).map((x,i)=><div key={i} className="hint">· {x}</div>)}{skipped.length>12 && <div className="hint">… 외 {skipped.length-12}건</div>}</div>}
@@ -2545,7 +2548,7 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
       <button className="btn save" disabled={busy} onClick={save}>저장</button>
     </div>
     {aiOn && <div className="sec compact" style={{margin:'8px 18px 0',background:'#f3f7ff',borderColor:'#c7d7f5'}}>
-      <div className="hint" style={{margin:'0 0 6px',fontSize:13}}>조건을 말로 적으면 아래 칸을 채웁니다. 예) 소프트웨어 교육, 4학년 전 반 2차시 연속, 11월 셋째 주부터 4회, 컴퓨터실, 수요일 3교시</div>
+      <div className="hint" style={{margin:'0 0 6px',fontSize:13}}>조건을 말로 적으면 아래 칸을 채웁니다. 예) 소프트웨어 교육, 2차시 연속, 반마다 다른 시간, 목요일 또는 금요일, 10월 둘째주부터 4회, 컴퓨터실</div>
       <form style={{display:'flex',gap:8,alignItems:'center'}} onSubmit={e=>{ e.preventDefault(); aiRun(); }}>
         <b style={{color:'#1e4fb8',whiteSpace:'nowrap'}}><AiMark/>너펑</b>
         <input value={aiText} onChange={e=>setAiText(e.target.value)} disabled={aiBusy} placeholder={aiBusy ? '너펑이 생각하는 중…' : '조건을 말로 적기'} style={{flex:1,padding:'7px 10px',border:'1px solid var(--line-strong)',borderRadius:6,fontSize:14}}/>
@@ -2615,7 +2618,7 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
       </div>
       <div className="ttscroll">
       {!weeks.length ? <div className="empty">연간시간표가 아직 없습니다. 담임시간표에서 올리거나 설정에서 학기 기간을 정해 주세요.</div>
-      : shownWeeks.map(x => <div key={x.i} style={{marginBottom:18}}>
+      : shownWeeks.map(x => <div key={x.i} data-wi={x.i} style={{marginBottom:18}}>
         <table className="tt">
           <thead><tr><th style={{width:64,background:x.i===curWeekIdx?'#fff3b0':undefined,fontSize:12}}>{x.sem}학기 {x.no}주</th>{DAYS.map((d,di)=><th key={d} colSpan={6} className="day">{d} <span className="hint">{shortDate(addDays(x.start,di)).slice(0,-3)}</span></th>)}</tr>
             <tr><th style={{fontSize:12}}>{x.label}</th>{DAYS.map(d=>PERIODS.map(p=><th key={d+p} className={'pn'+(p===1?' day':'')} style={{width:'var(--cell)'}}>{p}</th>))}</tr></thead>
