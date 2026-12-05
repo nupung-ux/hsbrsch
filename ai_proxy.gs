@@ -12,10 +12,10 @@ function doPost(e) {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var key = PROPS.getProperty('GEMINI_KEY');
     if (!key) return out({ error: '스크립트 속성에 GEMINI_KEY가 없습니다.' });
-    if (body.ping) return out({ ok: true, model: model(), used: used(), limit: limit(), models: altModels(key, '').slice(0, 8) });
+    if (body.ping) return out({ ok: true, v: 2, model: model(), used: used(), limit: limit(), models: altModels(key, '').slice(0, 8) });
     if (used() >= limit()) return out({ error: '오늘 AI 사용 한도(' + limit() + '회)에 도달했습니다. 내일 다시 쓸 수 있습니다.' });
     var req = {
-      contents: [{ role: 'user', parts: [{ text: String(body.user || '') }] }],
+      contents: [{ role: 'user', parts: [{ text: String(body.user || '') }].concat((body.images || []).slice(0, 6).map(function (im) { return { inlineData: { mimeType: im.mime || 'image/jpeg', data: im.data } }; })) }],
       generationConfig: { temperature: 0.2, responseMimeType: body.json ? 'application/json' : 'text/plain' }
     };
     if (body.system) req.systemInstruction = { parts: [{ text: String(body.system) }] };
@@ -40,7 +40,7 @@ function doPost(e) {
     var parts = (cand.content && cand.content.parts) || [];
     var text = parts.map(function (p) { return p.text || ''; }).join('');
     if (!text) return out({ error: '응답이 비어 있습니다' + (cand.finishReason ? ' (' + cand.finishReason + ')' : '') + '.' });
-    return out({ text: text, used: used(), limit: limit() });
+    return out({ text: text, used: used(), limit: limit(), v: 2 });
   } catch (err) { return out({ error: String(err) }); }
 }
 

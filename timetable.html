@@ -322,10 +322,10 @@ function doPost(e) {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var key = PROPS.getProperty('GEMINI_KEY');
     if (!key) return out({ error: '스크립트 속성에 GEMINI_KEY가 없습니다.' });
-    if (body.ping) return out({ ok: true, model: model(), used: used(), limit: limit(), models: altModels(key, '').slice(0, 8) });
+    if (body.ping) return out({ ok: true, v: 2, model: model(), used: used(), limit: limit(), models: altModels(key, '').slice(0, 8) });
     if (used() >= limit()) return out({ error: '오늘 AI 사용 한도(' + limit() + '회)에 도달했습니다. 내일 다시 쓸 수 있습니다.' });
     var req = {
-      contents: [{ role: 'user', parts: [{ text: String(body.user || '') }] }],
+      contents: [{ role: 'user', parts: [{ text: String(body.user || '') }].concat((body.images || []).slice(0, 6).map(function (im) { return { inlineData: { mimeType: im.mime || 'image/jpeg', data: im.data } }; })) }],
       generationConfig: { temperature: 0.2, responseMimeType: body.json ? 'application/json' : 'text/plain' }
     };
     if (body.system) req.systemInstruction = { parts: [{ text: String(body.system) }] };
@@ -350,7 +350,7 @@ function doPost(e) {
     var parts = (cand.content && cand.content.parts) || [];
     var text = parts.map(function (p) { return p.text || ''; }).join('');
     if (!text) return out({ error: '응답이 비어 있습니다' + (cand.finishReason ? ' (' + cand.finishReason + ')' : '') + '.' });
-    return out({ text: text, used: used(), limit: limit() });
+    return out({ text: text, used: used(), limit: limit(), v: 2 });
   } catch (err) { return out({ error: String(err) }); }
 }
 
@@ -431,7 +431,7 @@ const TEST_Q = DEMO_ONLY ? '' : '?test';
 const APP_ID = SANDBOX ? (ROOM ? `${SANDBOX_BASE}-${ROOM}` : SANDBOX_BASE) : (CFG.timetableAppId || 'school-timetable');
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v13.6';
+const VERSION = 'v13.7';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -831,12 +831,13 @@ function App() {
   const log = (action, detail) => addDoc(cref('logs'), { at: nowIso(), by: editorName(), email: email||null, action, detail }).catch(()=>{});
   // ----- AI 도우미: 앱스스크립트 중계를 거쳐 Gemini 호출 -----
   const aiOn = !!(ai?.enabled && ai?.proxyUrl);
-  const aiCall = async ({ system, user, json, ping, timeout = 40000 }) => {
+  const aiCall = async ({ system, user, json, ping, images, timeout = 40000 }) => {
     if (!ai?.proxyUrl) throw new Error('AI 중계 주소가 설정되지 않았습니다.');
     const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), timeout);
-    let r; try { r = await fetch(ai.proxyUrl, { method:'POST', body: JSON.stringify({ system, user, json: !!json, ping: !!ping }), signal: ctrl.signal }); } catch (e) { throw new Error(e.name==='AbortError' ? `AI 응답이 ${Math.round(timeout/1000)}초 안에 오지 않았습니다.` : '중계 서버에 연결할 수 없습니다. 주소와 배포(액세스: 모든 사용자)를 확인해 주세요.'); } finally { clearTimeout(tm); }
+    let r; try { r = await fetch(ai.proxyUrl, { method:'POST', body: JSON.stringify({ system, user, json: !!json, ping: !!ping, ...(images?.length ? { images } : {}) }), signal: ctrl.signal }); } catch (e) { throw new Error(e.name==='AbortError' ? `AI 응답이 ${Math.round(timeout/1000)}초 안에 오지 않았습니다.` : '중계 서버에 연결할 수 없습니다. 주소와 배포(액세스: 모든 사용자)를 확인해 주세요.'); } finally { clearTimeout(tm); }
     let data; try { data = await r.json(); } catch { throw new Error('중계 서버 응답을 읽을 수 없습니다. 웹 앱으로 배포됐는지, 주소가 /exec 로 끝나는지 확인해 주세요.'); }
     if (data.error) throw new Error(data.error);
+    if (images?.length && !(data.v >= 2)) throw new Error('그림을 읽으려면 중계 코드를 새것으로 바꿔야 합니다. 설정 › 너펑(AI) › [중계 코드 복사] 후 앱스스크립트에 다시 붙여 넣고 [배포 관리]에서 새 버전으로 배포해 주세요.');
     return data;
   };
   const saveAi = async (v) => { await setDoc(sref('ai'), { ...v, updatedAt: nowIso(), updatedBy: editorName() }); };
@@ -2193,6 +2194,10 @@ async function hwpxToText(file) {
 function LectureImport({ aiCall, log, year, classList, teachers, ctt, lessons, lectures, canEditLecture, saveLecture, toast, onClose }) {
   const [text, setText] = useState(''); const [kind, setKind] = useState(''); const [busy, setBusy] = useState(false);
   const [items, setItems] = useState(null); const [reply, setReply] = useState(''); const [err, setErr] = useState('');
+  const [imgs, setImgs] = useState([]); // 캡처 그림 [{ url, mime, data }]
+  // 그림은 긴 변 1800px 이하 JPEG로 줄여서 보낸다
+  const addImage = file => new Promise(res => { const fr = new FileReader(); fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1800 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width*k); c.height = Math.round(im.height*k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(im, 0, 0, c.width, c.height); const url = c.toDataURL('image/jpeg', 0.9); setImgs(cur => cur.length >= 6 ? cur : [...cur, { url, mime:'image/jpeg', data: url.split(',')[1] }]); res(); }; im.onerror = () => { toast('그림을 읽지 못했습니다.', true); res(); }; im.src = fr.result; }; fr.readAsDataURL(file); });
+  const onPaste = e => { const fs = Array.from(e.clipboardData?.items||[]).filter(i => i.kind==='file' && i.type.startsWith('image/')).map(i => i.getAsFile()).filter(Boolean); if (fs.length) { e.preventDefault(); fs.forEach(addImage); } };
   const fileRef = useRef();
   const tById = Object.fromEntries(teachers.map(t=>[t.id,t]));
   const dow = iso => ['일','월','화','수','목','금','토'][new Date(iso+'T00:00:00').getDay()];
@@ -2214,18 +2219,18 @@ function LectureImport({ aiCall, log, year, classList, teachers, ctt, lessons, l
     if (cell.k==='e') soft.push(`행사(${cell.ev||cell.t}) 시간`);
     return { soft };
   };
-  const run = async () => { const t = text.trim(); if (!t || busy) return; setBusy(true); setErr(''); setItems(null);
+  const run = async () => { const t = text.trim(); if ((!t && !imgs.length) || busy) return; setBusy(true); setErr(''); setItems(null);
     try {
       const user = `오늘: ${TODAY}(${dow(TODAY)}) · ${year.year}학년도
 1학기: ${semRange(1)} / 2학기: ${semRange(2)}
 학급 목록: ${classList.join(', ')}
 ${kind ? '종류(사용자 지정): '+kind : '종류: 글에서 판단'}
 
-시간표 글:
-${t.slice(0, 30000)}`;
-      const res = await aiCall({ system: AI_LECIMP_SYSTEM, user, json: true, timeout: 120000 });
+${imgs.length ? `시간표는 첨부한 그림 ${imgs.length}장에 있습니다. 그림 속 표를 읽어 주세요.` : ''}
+${t ? '시간표 글:\n' + t.slice(0, 30000) : ''}`;
+      const res = await aiCall({ system: AI_LECIMP_SYSTEM, user, json: true, timeout: 120000, images: imgs.map(x => ({ mime: x.mime, data: x.data })) });
       let out; try { out = JSON.parse(String(res.text||'').replace(/^\s*```(json)?/i,'').replace(/```\s*$/,'')); } catch { throw new Error('너펑의 답을 해석하지 못했습니다. 글이 너무 길면 나눠서 보내 주세요.'); }
-      log('AI 요청', `외부강의 시간표 읽기 (${t.length}자)`);
+      log('AI 요청', `외부강의 시간표 읽기 (${t.length}자${imgs.length ? ', 그림 '+imgs.length+'장' : ''})`);
       const seen = new Set(); const KINDS = ['영양','보건','상담','외부강의'];
       const list = (Array.isArray(out.items) ? out.items : []).slice(0, 600).map((x, i) => { const it = { id:i, kind: kind || (KINDS.includes(x.k) ? x.k : '외부강의'), name: String(x.n||'').trim(), classId: String(x.c||'').trim(), date: String(x.d||''), p: Number(x.p), instructor: String(x.t||'').trim() };
         const r = check(it, seen); return { ...it, hard: r.hard || '', soft: (r.soft||[]).join(', '), on: !r.hard }; })
@@ -2233,7 +2238,7 @@ ${t.slice(0, 30000)}`;
       setItems(list); setReply(out.reply||''); if (!list.length) setErr('배정할 수업을 찾지 못했습니다.');
     } catch (e) { setErr(e.message||String(e)); } finally { setBusy(false); } };
   const onFile = async e => { const file = e.target.files?.[0]; e.target.value=''; if (!file) return;
-    try { if (/\.hwpx$/i.test(file.name)) setText(await hwpxToText(file)); else if (/\.(txt|csv|tsv)$/i.test(file.name)) setText(await file.text()); else if (/\.hwp$/i.test(file.name)) toast('hwp는 읽을 수 없습니다. 한글에서 hwpx로 저장하거나 표를 복사해 붙여 넣어 주세요.', true); else toast('hwpx, txt, csv 파일만 읽습니다. 엑셀은 표를 복사해 붙여 넣어 주세요.', true); }
+    try { if (file.type.startsWith('image/')) await addImage(file); else if (/\.hwpx$/i.test(file.name)) setText(await hwpxToText(file)); else if (/\.(txt|csv|tsv)$/i.test(file.name)) setText(await file.text()); else if (/\.hwp$/i.test(file.name)) toast('hwp는 읽을 수 없습니다. 한글에서 hwpx로 저장하거나 표를 복사해 붙여 넣어 주세요.', true); else toast('그림, hwpx, txt, csv 파일만 읽습니다. 엑셀은 표를 복사해 붙여 넣거나 화면을 캡처해 주세요.', true); }
     catch (er) { toast('파일을 읽지 못했습니다: '+(er.message||er), true); } };
   const sel = (items||[]).filter(x=>x.on);
   const groups = useMemo(() => { const m = {}; for (const x of sel) { const k = `${x.kind}|${lecName({kind:x.kind,name:x.name})}|${gradeOf(x.classId)}`; (m[k]=m[k]||[]).push(x); } return m; }, [items]);
@@ -2252,15 +2257,17 @@ ${t.slice(0, 30000)}`;
   const upd = (id, on) => setItems(cur => cur.map(x => x.id===id ? { ...x, on } : x));
   return <Modal title={<span><AiMark/>너펑: 수업 시간표 읽어서 배정</span>} onClose={onClose} wide>
     {!items ? <>
-      <p className="hint" style={{marginTop:0}}>영양, 보건, 상담 수업이나 외부강의의 전체 시간표를 붙여 넣으세요. 한글이나 엑셀의 표를 그대로 복사해 붙여도 되고, hwpx 파일을 골라도 됩니다. 너펑이 반, 날짜, 교시를 읽어 목록으로 보여 주고, 확인한 뒤에만 배정됩니다.</p>
+      <p className="hint" style={{marginTop:0}}>영양, 보건, 상담 수업이나 외부강의의 전체 시간표를 붙여 넣으세요. 한글이나 엑셀의 표를 그대로 복사해 붙여도 되고, 화면을 캡처한 그림이나 hwpx 파일을 넣어도 됩니다. 너펑이 반, 날짜, 교시를 읽어 목록으로 보여 주고, 확인한 뒤에만 배정됩니다.</p>
       <div style={{display:'flex',gap:10,alignItems:'center',marginBottom:8,flexWrap:'wrap'}}>
         <label>종류 <select value={kind} onChange={e=>setKind(e.target.value)}><option value="">글에서 판단</option><option>영양</option><option>보건</option><option>상담</option><option>외부강의</option></select></label>
-        <input ref={fileRef} type="file" accept=".hwpx,.txt,.csv,.tsv,.hwp" style={{display:'none'}} onChange={onFile}/>
-        <button className="btn" onClick={()=>fileRef.current.click()}>파일에서 불러오기 (hwpx)</button>
+        <input ref={fileRef} type="file" accept="image/*,.hwpx,.txt,.csv,.tsv,.hwp" style={{display:'none'}} onChange={onFile}/>
+        <button className="btn" onClick={()=>fileRef.current.click()}>파일 고르기 (캡처 그림, hwpx)</button>
+        <span className="hint">캡처한 화면은 아래 칸에 Ctrl+V로 붙여도 됩니다</span>
       </div>
-      <textarea value={text} onChange={e=>setText(e.target.value)} rows={14} placeholder={'예)\n보건 수업 시간표\n12월 8일(화) 2교시 4-1, 3교시 4-2\n12월 9일(수) 1교시 5-1 …'} style={{width:'100%',padding:10,border:'1px solid var(--line-strong)',borderRadius:6,font:'inherit',fontSize:14}}/>
+      {imgs.length>0 && <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:8}}>{imgs.map((x,i)=><div key={i} style={{position:'relative'}}><img src={x.url} alt="" style={{height:90,border:'1px solid var(--line-strong)',borderRadius:6,display:'block'}}/><button className="btn" style={{position:'absolute',top:2,right:2,padding:'0 6px',fontSize:12}} onClick={()=>setImgs(cur=>cur.filter((_,j)=>j!==i))} title="이 그림 빼기">×</button></div>)}</div>}
+      <textarea value={text} onPaste={onPaste} onChange={e=>setText(e.target.value)} rows={imgs.length ? 6 : 14} placeholder={'예)\n보건 수업 시간표\n12월 8일(화) 2교시 4-1, 3교시 4-2\n12월 9일(수) 1교시 5-1 …'} style={{width:'100%',padding:10,border:'1px solid var(--line-strong)',borderRadius:6,font:'inherit',fontSize:14}}/>
       {err && <p className="warn">{err}</p>}
-      <div className="row"><button className="btn" onClick={onClose}>닫기</button><button className="btn primary" disabled={busy || !text.trim()} onClick={run}>{busy ? '너펑이 읽는 중… (길면 1분쯤 걸립니다)' : '너펑에게 보내기'}</button></div>
+      <div className="row"><button className="btn" onClick={onClose}>닫기</button><button className="btn primary" disabled={busy || (!text.trim() && !imgs.length)} onClick={run}>{busy ? '너펑이 읽는 중… (길면 1분쯤 걸립니다)' : '너펑에게 보내기'}</button></div>
     </> : <>
       {reply && <p style={{margin:'0 0 8px',padding:'8px 10px',background:'#f3f7ff',borderRadius:6}}>{reply}</p>}
       {err && <p className="warn">{err}</p>}
