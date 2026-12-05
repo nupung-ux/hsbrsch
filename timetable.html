@@ -431,7 +431,7 @@ const TEST_Q = DEMO_ONLY ? '' : '?test';
 const APP_ID = SANDBOX ? (ROOM ? `${SANDBOX_BASE}-${ROOM}` : SANDBOX_BASE) : (CFG.timetableAppId || 'school-timetable');
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v14.2';
+const VERSION = 'v14.3';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -2446,7 +2446,7 @@ function LectureEditor({ aiOn, aiCall, log, year, bell, classList, teachers, ctt
       if (n < pl.count) skipped.push(`${classCode(cid)}: ${pl.count}회 중 ${n}회만 배정됨 (학기 주차 부족)`);
     }
     const apply = () => { setSlots(made); setF(x=>({ ...x, count: pl.count })); setModal(null); setRange('sem'); toast(`${made.length}칸 배정했습니다. 학기 전체 시간표에서 확인하고 필요하면 칸을 눌러 수정하세요.`); };
-    setModal({ type:'confirm', title:'반복 일정 미리보기', body:<div style={{maxHeight:'55vh',overflow:'auto'}}>
+    setModal({ type:'confirm', title:'일정 미리보기', body:<div style={{maxHeight:'55vh',overflow:'auto'}}>
       <p style={{margin:'0 0 8px'}}>{f0.classes.map(c=>classCode(c)).join(', ')} 각 <b>{pl.count}회</b>, {weeks[pl.startWeek]?.sem}학기 {weeks[pl.startWeek]?.label}부터 → 총 <b>{made.length}</b>칸{f0.session===2?' (2차시 연속 포함)':''}</p>
       {skipped.length>0 && <div style={{marginBottom:8}}><b className="warn">건너뛴 주 ({skipped.length})</b> — 휴업·다른 강의{pl.les!=='use'?'·전담':''}{pl.ev==='skip'?'·행사':''}와 겹쳐 다음 주로 밀었습니다{skipped.slice(0,12).map((x,i)=><div key={i} className="hint">· {x}</div>)}{skipped.length>12 && <div className="hint">… 외 {skipped.length-12}건</div>}</div>}
       {softs.length>0 && <div style={{marginBottom:8}}><b className="warn">확인 필요 ({softs.length})</b> — 행사 시간이거나 특별실이 겹치지만 배정에 포함했습니다{softs.slice(0,12).map((x,i)=><div key={i} className="hint">· {x}</div>)}{softs.length>12 && <div className="hint">… 외 {softs.length-12}건</div>}</div>}
@@ -2461,7 +2461,8 @@ function LectureEditor({ aiOn, aiCall, log, year, bell, classList, teachers, ctt
   };
   const del = () => setModal({ type:'confirm', title:'이 강의를 삭제할까요?', body:<p>{isNoncurr(f) ? '특별실 예약도 함께 지워집니다.' : '특별실 예약과 일정표 항목도 함께 지워집니다.'}</p>, actions:[{label:'취소',on:()=>setModal(null)},{label:'삭제',primary:true,on:async()=>{ await deleteLecture(f.id); setModal(null); toast('삭제했습니다.'); onClose(); }}] });
   const counts = {}; for (const sl of slots) counts[sl.classId]=(counts[sl.classId]||0)+1;
-  const field = (label, el) => <div className="field">{label}{el}</div>;
+  const req = <b style={{color:'#f08c00',marginLeft:2}} title="꼭 넣어야 하는 항목">*</b>;
+  const field = (label, el, must) => <div className="field"><span>{label}{must && req}</span>{el}</div>;
   // ----- 너펑(AI): 조건 문장 → 강의 정보·반복 일정 칸 채우기. 배치 계산은 기존 generate 가 하고, 미리보기 창에서 확인 후 배정 -----
   const [aiText, setAiText] = useState(''); const [aiBusy, setAiBusy] = useState(false); const [aiReply, setAiReply] = useState(''); const [aiErr, setAiErr] = useState(false);
   const aiRun = async () => {
@@ -2507,7 +2508,7 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
       if (!isNoncurr(nf) && !nf.name) missing.push('강의명');
       if (!timed) missing.push('요일·교시');
       const sugText = suggested ? '반별 추천 시간: ' + nf.classes.map(c => `${classCode(c)} ${DAYS[np.per[c].d]} ${np.per[c].p}교시${nf.session>1?'~'+(np.per[c].p+nf.session-1):''}`).join(', ') + '\n' : '';
-      setAiReply((out.reply ? out.reply + '\n' : '') + sugText + (missing.length ? `${missing.join(', ')}은(는) 알 수 없어 비워 두었습니다. 아래 칸에서 채운 뒤 [반복 일정 만들기]를 누르세요.` : '칸을 채웠습니다. 미리보기에서 확인 후 [이대로 배정]을 누르면 배정됩니다.'));
+      setAiReply((out.reply ? out.reply + '\n' : '') + sugText + (missing.length ? `${missing.join(', ')}은(는) 알 수 없어 비워 두었습니다. 아래 칸에서 채운 뒤 [일정 만들기]를 누르세요.` : '칸을 채웠습니다. 미리보기에서 확인 후 [이대로 배정]을 누르면 배정됩니다.'));
       if (timed && nf.classes.length) setTimeout(() => generate(nf, np), 50);
     } catch (e) { setAiErr(true); setAiReply(e.message || String(e)); }
     finally { setAiBusy(false); }
@@ -2531,9 +2532,10 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
       <button className="btn save" disabled={busy} onClick={save}>저장</button>
     </div>
     {aiOn && <div className="sec compact" style={{margin:'8px 18px 0',background:'#f3f7ff',borderColor:'#c7d7f5'}}>
+      <div className="hint" style={{margin:'0 0 6px',fontSize:13}}>조건을 말로 적으면 아래 칸을 채웁니다. 예) 소프트웨어 교육, 4학년 전 반 2차시 연속, 11월 셋째 주부터 4회, 컴퓨터실, 수요일 3교시</div>
       <form style={{display:'flex',gap:8,alignItems:'center'}} onSubmit={e=>{ e.preventDefault(); aiRun(); }}>
         <b style={{color:'#1e4fb8',whiteSpace:'nowrap'}}><AiMark/>너펑</b>
-        <input value={aiText} onChange={e=>setAiText(e.target.value)} disabled={aiBusy} placeholder={aiBusy ? '너펑이 생각하는 중…' : '조건을 말로 적으면 아래 칸을 채웁니다. 예) 소프트웨어 교육, 4학년 전 반 2차시 연속, 11월 셋째 주부터 4회, 컴퓨터실, 수요일 3교시'} style={{flex:1,padding:'7px 10px',border:'1px solid var(--line-strong)',borderRadius:6,fontSize:14}}/>
+        <input value={aiText} onChange={e=>setAiText(e.target.value)} disabled={aiBusy} placeholder={aiBusy ? '너펑이 생각하는 중…' : '조건을 말로 적기'} style={{flex:1,padding:'7px 10px',border:'1px solid var(--line-strong)',borderRadius:6,fontSize:14}}/>
         <button className="btn primary" type="submit" disabled={aiBusy || !aiText.trim()} style={{padding:'6px 12px'}}>{aiBusy ? '…' : '보내기'}</button>
       </form>
       {aiReply && <div className={aiErr ? 'warn' : 'hint'} style={{marginTop:6,whiteSpace:'pre-wrap'}}>{aiReply}</div>}
@@ -2541,13 +2543,13 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
     <div className="sec compact" style={{margin:'8px 18px 10px'}}>
       <h3><span className="num">1</span>강의 정보 <span className="desc">무엇을, 누가, 어디서, 어느 반에{isNoncurr(f) ? ' · 영양·보건·상담은 일정표에 넣지 않습니다' : ''}</span></h3>
       <div className="formgrid">
-        {field('종류', <select value={f.kind} onChange={e=>up('kind',e.target.value)}><option>외부강의</option><option>영양</option><option>보건</option><option>상담</option></select>)}
-        {field(isNoncurr(f) ? '수업명 (선택)' : '강의명', <input value={f.name} onChange={e=>up('name',e.target.value)} style={{width:240}} placeholder={isNoncurr(f) ? `비우면 "${f.kind}"으로 표시` : '예: 문화예술수업(캘리그래피)'}/>)}
-        {!isNoncurr(f) && field('과목 (선택)', <select value={f.subject} onChange={e=>up('subject',e.target.value)}><option value="">없음</option>{SUBJECTS.map(([l,n])=><option key={l} value={l}>{l} · {n}</option>)}</select>)}
+        {field('종류', <select value={f.kind} onChange={e=>up('kind',e.target.value)}><option>외부강의</option><option>영양</option><option>보건</option><option>상담</option></select>, true)}
+        {field(isNoncurr(f) ? '수업명' : '강의명', <input value={f.name} onChange={e=>up('name',e.target.value)} style={{width:240}} placeholder={isNoncurr(f) ? `비우면 "${f.kind}"으로 표시` : '예: 문화예술수업(캘리그래피)'}/>, !isNoncurr(f))}
+        {!isNoncurr(f) && field('과목', <select value={f.subject} onChange={e=>up('subject',e.target.value)}><option value="">없음</option>{SUBJECTS.map(([l,n])=><option key={l} value={l}>{l} · {n}</option>)}</select>)}
         {field('강사·담당', <input value={f.instructor} onChange={e=>up('instructor',e.target.value)} style={{width:120}}/>)}
         {field('장소', <select value={f.room} onChange={e=>up('room',e.target.value)}><option value="">각 교실</option>{rooms.map(r=><option key={r.name} value={r.name}>{r.name}</option>)}</select>)}
         {field('연속차시 여부', <select value={f.session||1} onChange={e=>up('session',Number(e.target.value))} title="한 번 올 때 2시간 이상을 연속으로 하는 경우 선택합니다. 시간표에서 시작 교시를 누르면 그 수만큼 이어서 들어갑니다."><option value={1}>연속 아님 (1시간)</option><option value={2}>2시간 연속</option><option value={3}>3시간 연속</option><option value={4}>4시간 연속</option></select>)}
-        {field('대상 학급', <div style={{display:'flex',gap:4}}>{gradeClasses.map(c=><button key={c} type="button" className="btn" style={{padding:'5px 12px',background:f.classes.includes(c)?'var(--ink)':gradeColor(c),color:f.classes.includes(c)?'#fff':'var(--ink)',borderColor:f.classes.includes(c)?'var(--ink)':'transparent'}} onClick={()=>up('classes', f.classes.includes(c) ? f.classes.filter(x=>x!==c) : [...f.classes,c].sort())}>{c.split('-')[1]}반</button>)}<button type="button" className="btn" style={{padding:'5px 10px'}} onClick={()=>up('classes', f.classes.length===gradeClasses.length ? [] : gradeClasses)}>{f.classes.length===gradeClasses.length?'전체 해제':'전체'}</button></div>)}
+        {field('대상 학급', <div style={{display:'flex',gap:4}}>{gradeClasses.map(c=><button key={c} type="button" className="btn" style={{padding:'5px 12px',background:f.classes.includes(c)?'var(--ink)':gradeColor(c),color:f.classes.includes(c)?'#fff':'var(--ink)',borderColor:f.classes.includes(c)?'var(--ink)':'transparent'}} onClick={()=>up('classes', f.classes.includes(c) ? f.classes.filter(x=>x!==c) : [...f.classes,c].sort())}>{c.split('-')[1]}반</button>)}<button type="button" className="btn" style={{padding:'5px 10px'}} onClick={()=>up('classes', f.classes.length===gradeClasses.length ? [] : gradeClasses)}>{f.classes.length===gradeClasses.length?'전체 해제':'전체'}</button></div>, true)}
       </div>
       <p className="hint" style={{margin:'10px 0 0'}}>저장하면 대상 학급의 담임시간표와 {f.room||'선택한 특별실'} 시간표{isNoncurr(f)?'':', 월간운영계획 일정표'}에 자동으로 들어갑니다. 시간표 칸에는 <span className={'tag'+(isNoncurr(f)?' b':'')}>{lecLabel(f)}</span>로 표시됩니다{isNoncurr(f) ? '' : f.subject ? ` (과목 ${subjectName(f.subject)})` : ' — 과목을 고르면 외(창)처럼 과목 글자가 함께 나옵니다'}.</p>
     </div>
@@ -2556,7 +2558,7 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
     <div className="lecwrap">
     <div className="left">
     <div className="sec compact">
-      <h3><span className="num">2</span>매주 반복 일정 만들기</h3>
+      <h3><span className="num">2</span>일정 만들기</h3>
       <p className="hint" style={{margin:'0 0 10px'}}>전담, 휴업일, 다른 강의와 겹치는 주는 건너뜁니다.</p>
       <div className="vform">
         <div style={{display:'flex',gap:18,alignItems:'flex-end'}}>
@@ -2568,6 +2570,7 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
           {field('행사 시간(파란 밑줄)은', <div className="seg"><button className={plan.ev==='skip'?'on':''} onClick={()=>setPlan({...plan,ev:'skip'})}>건너뜀</button><button className={plan.ev==='use'?'on':''} onClick={()=>setPlan({...plan,ev:'use'})}>행사 대신 배정</button></div>)}
           {field('전담 시간은', <div className="seg" title="겹치게 배정하면 담임·전담 시간표에 빨간 겹침 표시가 나고, 전담이 그 수업을 다른 시간으로 옮기면 해결됩니다"><button className={plan.les!=='use'?'on':''} onClick={()=>setPlan({...plan,les:'skip'})}>건너뜀</button><button className={plan.les==='use'?'on':''} onClick={()=>setPlan({...plan,les:'use'})}>겹치게 배정 (전담이 나중에 조정)</button></div>)}
         </div>
+        <div className="hint" style={{fontSize:13}}>아래 요일·교시는 오른쪽 시간표에서 칸을 고르면 자동으로 바뀝니다.</div>
         <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:6}}>
         {(plan.same ? f.classes.slice(0,1) : f.classes).map(cid => { const pp = plan.per[cid]||{d:0,p:1}; return <div key={cid} style={{display:'flex',alignItems:'center',gap:6,border:'1px solid var(--line)',borderRadius:8,padding:'5px 10px',background:plan.same?'#f6f7f9':gradeColor(cid)}}>
           <b style={{minWidth:40,fontSize:17}}>{plan.same ? '전체 반' : classCode(cid)}</b>
@@ -2576,8 +2579,8 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
         </div>; })}
         </div>
         <div style={{display:'flex',gap:8}}>
-          {!plan.same && <button className="btn" onClick={()=>{ const per = suggestTimes(); if (!Object.keys(per).length) { toast('대상 학급을 먼저 골라 주세요.', true); return; } setPlan(pl=>({ ...pl, per: { ...pl.per, ...per } })); toast('반마다 겹침이 적은 시간을 골랐습니다. 확인 후 [반복 일정 만들기]를 누르세요.'); }} disabled={!weeks.length} title="전담·휴업일·다른 강의와 겹침이 가장 적은 요일·교시를 반마다 골라 줍니다 (같은 시간에 두 반이 되지 않게)" style={{padding:'10px 14px',fontSize:15}}>반마다 시간 추천</button>}
-          <button className="btn primary" onClick={()=>generate()} disabled={!weeks.length} style={{padding:'10px 18px',fontSize:15,flex:1}}>반복 일정 만들기</button>
+          {!plan.same && <button className="btn" onClick={()=>{ const per = suggestTimes(); if (!Object.keys(per).length) { toast('대상 학급을 먼저 골라 주세요.', true); return; } setPlan(pl=>({ ...pl, per: { ...pl.per, ...per } })); toast('반마다 겹침이 적은 시간을 골랐습니다. 확인 후 [일정 만들기]를 누르세요.'); }} disabled={!weeks.length} title="전담·휴업일·다른 강의와 겹침이 가장 적은 요일·교시를 반마다 골라 줍니다 (같은 시간에 두 반이 되지 않게)" style={{padding:'10px 14px',fontSize:15}}>반마다 시간 추천</button>}
+          <button className="btn primary" onClick={()=>generate()} disabled={!weeks.length} style={{padding:'10px 18px',fontSize:15,flex:1}}>일정 만들기</button>
           <button className="btn danger" disabled={!slots.length} onClick={()=>setModal({ type:'confirm', title:'배정한 시간을 모두 지울까요?', body:<p>현재 배정 {slots.length}칸이 지워집니다. 저장 전까지는 실제 데이터에 영향이 없습니다.</p>, actions:[{label:'취소',on:()=>setModal(null)},{label:'모두 지우기',primary:true,on:()=>{ setSlots([]); setModal(null); }}] })} style={{padding:'10px 14px'}}>시간 초기화</button>
         </div>
       </div>
@@ -2587,7 +2590,7 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
 
     <div className="right">
     <div className="sec">
-      <h3><span className="num">3</span>시간표에서 확인·수정 <span className="desc">다른 반의 전담 시간과 함께 보며 빈 칸을 눌러 넣고, 보라 칸을 눌러 뺍니다. 칸을 누르면 2번의 그 반 요일·교시도 함께 바뀝니다</span></h3>
+      <h3><span className="num">3</span>시간표에서 입력·수정</h3>
       <div style={{display:'flex',gap:10,alignItems:'center',marginBottom:10,flexWrap:'wrap'}}>
         <div className="seg"><button className={range==='week'?'on':''} onClick={()=>setRange('week')}>주별</button><button className={range==='month'?'on':''} onClick={()=>setRange('month')}>월별</button><button className={range==='sem1'?'on':''} onClick={()=>setRange('sem1')}>1학기</button><button className={range==='sem2'?'on':''} onClick={()=>setRange('sem2')}>2학기</button><button className={range==='sem'?'on':''} onClick={()=>setRange('sem')}>연간</button></div>
         {range==='week' && <>
