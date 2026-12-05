@@ -431,7 +431,7 @@ const TEST_Q = DEMO_ONLY ? '' : '?test';
 const APP_ID = SANDBOX ? (ROOM ? `${SANDBOX_BASE}-${ROOM}` : SANDBOX_BASE) : (CFG.timetableAppId || 'school-timetable');
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v13.2';
+const VERSION = 'v13.3';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -1955,10 +1955,9 @@ function TeacherSelfModal({ teachers, teacherId, classList, rooms, onSaved, onCl
 function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBlankAll, onBackup, onReset, onRestore, onSepPw, sepSet, onImportSource, ai, saveAi, aiCall, auth, onAuthPw, onAuthOn }) {
   const [authPw, setAuthPw] = useState({ sep:'', sub:'' });
   const A = auth || { sep:{ set: !!sepSet, on:true }, sub:{ set:false, on:false } };
-  const authRow = (kind, name, desc) => { const a = A[kind]; return <tr><th>{name} 비밀번호</th><td>
-    <label style={{display:'inline-flex',gap:6,alignItems:'center',fontWeight:600}}><input type="checkbox" checked={!!a.on} onChange={e=>onAuthOn && onAuthOn(kind, e.target.checked)}/> {name} 탭에 비밀번호 사용</label>
-    {a.on && <div style={{display:'flex',gap:8,alignItems:'center',marginTop:6,flexWrap:'wrap'}}><input type="password" value={authPw[kind]} placeholder={a.set ? '새 비밀번호 (바꿀 때만)' : '비밀번호 정하기 (4자 이상)'} onChange={e=>setAuthPw(p=>({ ...p, [kind]: e.target.value }))} style={{width:220}}/><button className="btn primary" disabled={!authPw[kind]} onClick={async()=>{ await (onAuthPw ? onAuthPw(kind, authPw[kind]) : onSepPw(authPw[kind])); setAuthPw(p=>({ ...p, [kind]:'' })); }}>{a.set?'바꾸기':'저장'}</button><span className={a.set?'hint':'warn'} style={{fontSize:13}}>{a.set ? '설정되어 있음' : `아직 없음 — 정하기 전에는 관리자만 ${name} 탭을 볼 수 있습니다`}</span></div>}
-    <div className="hint">{a.on ? desc.on : desc.off}</div></td></tr>; };
+  const authRow = (kind, name) => { const a = A[kind]; return <tr><th>{name} 비밀번호</th><td>
+    <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}><label style={{display:'inline-flex',gap:6,alignItems:'center',whiteSpace:'nowrap'}}><input type="checkbox" style={{width:'auto',flex:'none'}} checked={!!a.on} onChange={e=>onAuthOn && onAuthOn(kind, e.target.checked)}/> 비밀번호 사용</label>
+    {a.on && <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><input type="password" value={authPw[kind]} placeholder={a.set ? '새 비밀번호 (바꿀 때만)' : '비밀번호 정하기 (4자 이상)'} onChange={e=>setAuthPw(p=>({ ...p, [kind]: e.target.value }))} style={{width:220}}/><button className="btn primary" disabled={!authPw[kind]} onClick={async()=>{ await (onAuthPw ? onAuthPw(kind, authPw[kind]) : onSepPw(authPw[kind])); setAuthPw(p=>({ ...p, [kind]:'' })); }}>{a.set?'바꾸기':'저장'}</button><span className={a.set?'hint':'warn'} style={{fontSize:13}}>{a.set ? '설정되어 있음' : '아직 없음'}</span></div>}</div></td></tr>; };
   const [aiUrl, setAiUrl] = useState(ai?.proxyUrl || ''); const [aiOnF, setAiOnF] = useState(!!ai?.enabled); const [aiTest, setAiTest] = useState(''); const [showCode, setShowCode] = useState(false);
   useEffect(()=>{ setAiUrl(ai?.proxyUrl||''); setAiOnF(!!ai?.enabled); }, [ai?.proxyUrl, ai?.enabled]);
   const [sepPw, setSepPw] = useState('');
@@ -1988,9 +1987,9 @@ function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBla
         <tr><th>학교 계정 도메인</th><td><input placeholder="예: school.es.kr (비우면 모든 구글 계정 허용)" value={y.domain||''} onChange={e=>setY({...y, domain:e.target.value.trim()})}/></td></tr>
         <tr><th>학년별 학급 수</th><td style={{display:'flex',gap:10,flexWrap:'wrap'}}>{[1,2,3,4,5,6].map(g=><label key={g} className="chk">{g}학년 <input type="number" min="0" style={{width:60}} value={y.grades?.[g]||0} onChange={e=>setY({...y, grades:{...(y.grades||{}), [g]:Number(e.target.value)}})}/></label>)}<label className="chk">유치원 <input type="number" min="0" style={{width:60}} value={y.kinder||0} onChange={e=>setY({...y, kinder:Number(e.target.value)})}/></label></td></tr>
         <tr><th>특별실</th><td><input value={y.roomsText ?? (y.rooms||[]).map(r=>r.name).join(', ')} placeholder="예: 음악실, 과학1실, 과학2실, 영어1실, 영어2실, 체육관, 다목적실 (쉼표로)" onChange={e=>setY({...y, roomsText:e.target.value})}/><div className="hint">전담 교사 설정에서 담당 과목마다 특별실을 고르면 그 수업이 특별실 시간표에 자동으로 표시됩니다.</div></td></tr>
-        {authRow('sep', '개별지도', { on:'개별학생 교육지원(개별지도) 탭은 학생 정보가 있어 이 비밀번호를 아는 분만 보고 배정할 수 있습니다. 관리자 암호와 다르게 정해서 담당자(교무실무사, 생활인권부장 등)에게만 알려 주세요.', off:<span className="warn">비밀번호를 쓰지 않으면 주소를 아는 누구나 개별지도 탭(학생 표기 포함)을 볼 수 있습니다. 배정은 관리자와 교무실무사 역할만 할 수 있습니다.</span> })}
-        {authRow('sub', '보결', { on:'보결 탭을 이 비밀번호를 아는 분만 보고 배정할 수 있습니다. 개별지도 비밀번호와 따로 정합니다.', off:'비밀번호를 쓰지 않으면 누구나 보결 탭을 볼 수 있고, 배정은 관리자와 교무실무사 역할만 할 수 있습니다.' })}
-        <tr><th>보결 가능 추가 인원</th><td><input value={y.extraSubs ?? '교감, 교장'} placeholder="예: 교감, 교장, 교무부장 (쉼표로)" onChange={e=>setY({...y, extraSubs:e.target.value})}/><div className="hint">담임, 전담 외에 보결에 들어갈 수 있는 분들. 보결 탭의 선택 목록에 항상 나오며, 점심시간 보결에도 나옵니다.</div></td></tr>
+        {authRow('sep', '개별지도')}
+        {authRow('sub', '보결')}
+        <tr><th>보결 가능 추가 인원</th><td><input value={y.extraSubs ?? '교감, 교장'} placeholder="예: 교감, 교장, 교무부장 (쉼표로)" onChange={e=>setY({...y, extraSubs:e.target.value})}/><div className="hint">담임, 전담 외 보결 가능 명단.</div></td></tr>
         <tr><th>일정표 연동</th><td><select value={y.calendarTarget||'test'} onChange={e=>setY({...y, calendarTarget:e.target.value})} style={{padding:6}}><option value="test">연동 안 함 (외부강의 일정을 월간운영계획에 넣지 않음)</option><option value="live">월간운영계획에 자동 입력</option></select><div className="hint">"자동 입력"으로 바꾸기 전에 월간운영계획 파일(index.html)을 연동용으로 교체해야 합니다. 바꾼 뒤에는 외부강의를 한 번씩 다시 저장하면 들어갑니다.</div></td></tr>
         <tr><th>학기 기간</th><td>
           {[1,2].map(sm => { const cur = y.semesters?.[sm]; const st = y.semStart?.[sm] || cur?.weeks?.[0]?.start || ''; const cnt = y.semCount?.[sm] || cur?.weeks?.length || (sm===1?22:20);
