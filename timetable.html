@@ -49,7 +49,7 @@
     .top .btn{padding:5px 9px;font-size:13px}
     .top .who{max-width:170px;font-size:12px}
   }
-  .tabs button.on{color:var(--ink);font-weight:700;background:var(--paper);border-color:var(--line-strong)}
+  .tabs button.on{color:var(--ink);font-weight:700;background:#e3ecfb;border-color:#8fa8d6}
   .spacer{flex:1}
   .who{font-size:14px;color:var(--muted)}
   .btn{padding:7px 14px;border:1px solid var(--line-strong);background:#fff;border-radius:6px}
@@ -431,7 +431,7 @@ const TEST_Q = DEMO_ONLY ? '' : '?test';
 const APP_ID = SANDBOX ? (ROOM ? `${SANDBOX_BASE}-${ROOM}` : SANDBOX_BASE) : (CFG.timetableAppId || 'school-timetable');
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v13.3';
+const VERSION = 'v13.4';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -855,10 +855,10 @@ function App() {
     if (em === '__device') { // 이 컴퓨터에 저장 (로그인 없이)
       if (role.type==='전담' && role.teacherId==='__new') { const id = 't'+Math.random().toString(36).slice(2,8); const colors=['#fff3b0','#bfe6ff','#d5f5d0','#ffd6e0','#e8dcff','#ffe0b8'];
         await setDoc(sref('teachers'), { list: [...teachers, { id, name: role.name||'전담', color: colors[teachers.length%6], type:'normal', subjects: [] }] }); role = { ...role, teacherId: id }; }
-      setDeviceRole(role); setModal(null); toast(role.type==='전담' ? '이 컴퓨터를 전담 역할로 저장했습니다. 전담시간표에서 [내 담당 설정]을 눌러 과목과 학급을 넣어 주세요.' : `이 컴퓨터를 ${role.type}${role.classId?' '+classLabel(role.classId):''} 역할로 저장했습니다.`); return; }
+      setDeviceRole(role); setModal(null); toast(role.type==='전담' ? '이 컴퓨터를 전담 역할로 저장했습니다. 전담시간표에서 [내 전담 설정]을 눌러 과목과 학급을 넣어 주세요.' : `이 컴퓨터를 ${role.type}${role.classId?' '+classLabel(role.classId):''} 역할로 저장했습니다.`); return; }
     if (role.type==='전담' && role.teacherId==='__new') { const id = 't'+Math.random().toString(36).slice(2,8); const colors=['#fff3b0','#bfe6ff','#d5f5d0','#ffd6e0','#e8dcff','#ffe0b8'];
       await setDoc(sref('teachers'), { list: [...teachers, { id, name: role.name||em, email: em, color: colors[teachers.length%6], type:'normal', subjects: [] }] }); role = { ...role, teacherId: id }; }
-    await setDoc(sref('roles'), { byEmail: { ...roles, [em]: role } }, { merge: true }); setModal(null); toast(role.type==='전담' ? '등록했습니다. 전담시간표에서 [내 담당 설정]을 눌러 과목과 학급을 넣어 주세요.' : '역할을 저장했습니다.'); };
+    await setDoc(sref('roles'), { byEmail: { ...roles, [em]: role } }, { merge: true }); setModal(null); toast(role.type==='전담' ? '등록했습니다. 전담시간표에서 [내 전담 설정]을 눌러 과목과 학급을 넣어 주세요.' : '역할을 저장했습니다.'); };
   const adminUnlock = async pw => {
     if (adminHash===null) { await setDoc(sref('admin'), { passwordHash: await sha256(pw), updatedAt: nowIso() }); setAdminOn(true); setModal(null); toast('관리자 암호를 설정했습니다.'); return; }
     if (await sha256(pw)===adminHash) { setAdminOn(true); setTryRole(null); setModal(null); toast('관리자 모드'); } else toast('암호가 다릅니다.', true);
@@ -1557,7 +1557,7 @@ function TeacherView({ year, teachers, ctt, lessons, lectures, canEditTeacher, r
         </>}
       </select></label>
       <div className="seg"><button className={sem===1?'on':''} onClick={()=>setSem(1)}>1학기</button><button className={sem===2?'on':''} onClick={()=>setSem(2)}>2학기</button></div>
-      {edit && t && <button className="btn" onClick={()=>onSelfEdit(tid)}>내 담당 설정</button>}
+      {edit && t && <button className="btn" onClick={()=>onSelfEdit(tid)}>내 전담 설정</button>}
       <PastToggle value={dimPast} onChange={setDimPast} />
       <TodayBtn sem={sem} year={year} setSem={setSem} />
       <div className="spacer"/>
@@ -1571,7 +1571,7 @@ function TeacherView({ year, teachers, ctt, lessons, lectures, canEditTeacher, r
       {hourRows.some(r=>r.mode==='year') && <div className="hint" style={{marginTop:4}}>"연" 표시 과목은 1·2학기를 합친 연간 시수 기준입니다.</div>}
     </div>}</div>
     {!t ? <div className="empty"><p>등록된 전담 교사가 없습니다.</p><button className="btn primary" onClick={()=>onSelfEdit('__new')}>+ 새 전담 등록</button><p className="hint" style={{marginTop:10}}>설정 → 전담 교사 탭에서 여러 명을 한꺼번에 넣을 수도 있습니다.</p></div>
-    : !normTeacher(t).subjects.length ? <div className="empty">{t.name} 선생님의 담당 과목·학급이 아직 없습니다. {edit ? '[내 담당 설정]을 눌러 넣어 주세요.' : '전담 선생님이 설정하면 여기에 나타납니다.'}</div>
+    : !normTeacher(t).subjects.length ? <div className="empty">{t.name} 선생님의 담당 과목·학급이 아직 없습니다. {edit ? '[내 전담 설정]을 눌러 넣어 주세요.' : '전담 선생님이 설정하면 여기에 나타납니다.'}</div>
     : !weeks.length ? <div className="empty">{sem}학기 연간시간표가 아직 하나도 올라오지 않았습니다. 담임시간표 탭에서 학급 파일을 올리면 주차가 만들어집니다.</div>
     : <div className="wrap"><div className="withmemo"><div className="main">
         <Grid weeks={weeks} renderCell={renderCell} canDrop={canDrop} dimPast={dimPast} onCellClick={onCellClick} notes={memo.weekNotes||{}}
@@ -1940,12 +1940,12 @@ function TeacherSelfModal({ teachers, teacherId, classList, rooms, onSaved, onCl
   const [t, setT] = useState(base ? normTeacher(base) : null);
   if (!t) return null;
   const save = async () => { if (!t.name?.trim()) { toast('이름을 넣어 주세요.', true); return; }
-    if (isNew && teachers.some(x=>x.name===t.name.trim())) { toast(`이미 같은 이름의 전담(${t.name.trim()})이 있습니다. 목록에서 골라 [내 담당 설정]을 쓰세요.`, true); return; }
+    if (isNew && teachers.some(x=>x.name===t.name.trim())) { toast(`이미 같은 이름의 전담(${t.name.trim()})이 있습니다. 목록에서 골라 [내 전담 설정]을 쓰세요.`, true); return; }
     const all = isNew ? [...teachers, { ...t, name: t.name.trim() }] : teachers.map(x=>x.id===teacherId ? t : x); const { list, dups } = normalizeTeachers(all);
     if (dups.length) { toast(`같은 반 같은 과목이 다른 전담에게 있습니다: ${dups.slice(0,3).join(', ')}`, true); return; }
     await setDoc(sref('teachers'), { list }); onSaved(t.id); };
   return <Modal title={isNew ? '새 전담 등록' : '내 담당 과목·학급 설정'} onClose={onClose} wide>
-    <p className="hint" style={{marginTop:0}}>{isNew ? '이름을 넣고 ' : ''}과목을 고르고 학년 버튼(전체) 또는 반 버튼(반별)으로 담당 학급을 선택하세요. 저장하면 담임이 올린 연간시간표에서 그 수업이 자동으로 잡힙니다.{isNew ? ' 담당 과목은 나중에 [내 담당 설정]에서 더 넣거나 고칠 수 있습니다.' : ''}</p>
+    <p className="hint" style={{marginTop:0}}>{isNew ? '이름을 넣고 ' : ''}과목을 고르고 학년 버튼(전체) 또는 반 버튼(반별)으로 담당 학급을 선택하세요. 저장하면 담임이 올린 연간시간표에서 그 수업이 자동으로 잡힙니다.{isNew ? ' 담당 과목은 나중에 [내 전담 설정]에서 더 넣거나 고칠 수 있습니다.' : ''}</p>
     <TeacherEditor t={t} classList={classList} rooms={rooms} onChange={setT} />
     <div className="row"><button className="btn" onClick={onClose}>취소</button><button className="btn primary" onClick={save}>저장</button></div>
   </Modal>;
@@ -2566,7 +2566,7 @@ function RoleModal({ email, name, initial, classList, teachers, onSave, onClose 
       <tr><th style={{width:110}}>{device ? '표시 이름' : '이름'}</th><td><input value={nm} onChange={e=>setNm(e.target.value)} placeholder={device ? '예: 4-1 교실, 김샘, 과학실 컴퓨터' : '이름'}/>{device && <div className="hint">수정 기록과 메모에 남는 표시용 이름입니다. 본인 이름이 아니어도 되고, 닉네임이나 "4-1 교실"처럼 컴퓨터 이름을 써도 됩니다.</div>}</td></tr>
       <tr><th>역할</th><td><select value={type} onChange={e=>setType(e.target.value)}><option>담임</option><option>전담</option><option value="업무담당자">교무실무사 (보결 배정)</option></select>{type==='업무담당자' && <div className="hint">보결 탭에서 보결을 배정할 수 있습니다. 개별학생 교육지원 탭은 역할과 상관없이 별도 비밀번호로 들어갑니다.</div>}</td></tr>
       {type==='담임' && <tr><th>학급</th><td><select value={classId} onChange={e=>setClassId(e.target.value)}>{classList.map(c=><option key={c} value={c}>{classLabel(c)}</option>)}</select></td></tr>}
-      {type==='전담' && <tr><th>전담</th><td><select value={teacherId} onChange={e=>setTeacherId(e.target.value)}>{teachers.map(t=><option key={t.id} value={t.id}>{t.name} ({teacherSubjects(t)||'담당 미입력'})</option>)}<option value="__new">+ 목록에 없음 — 내 이름으로 새로 등록</option></select><div className="hint">등록 후 전담시간표 화면의 [내 담당 설정]에서 과목·학급을 넣습니다.</div></td></tr>}
+      {type==='전담' && <tr><th>전담</th><td><select value={teacherId} onChange={e=>setTeacherId(e.target.value)}>{teachers.map(t=><option key={t.id} value={t.id}>{t.name} ({teacherSubjects(t)||'담당 미입력'})</option>)}<option value="__new">+ 목록에 없음 — 내 이름으로 새로 등록</option></select><div className="hint">등록 후 전담시간표 화면의 [내 전담 설정]에서 과목·학급을 넣습니다.</div></td></tr>}
     </tbody></table>
     <div className="row"><button className="btn" onClick={onClose}>나중에</button><button className="btn primary" disabled={!nm.trim()} onClick={()=>onSave(email, { type, name:nm.trim(), classId: type==='담임'?classId:null, teacherId: type==='전담'?teacherId:null, grade: type==='학년부장'?grade:null, duties: isMgr ? { sub:true, sep:true } : { sub:false, sep:duties.sep }, at: nowIso() })}>저장</button></div>
   </Modal>;
