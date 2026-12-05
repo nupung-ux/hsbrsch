@@ -50,62 +50,6 @@
     .top .who{max-width:170px;font-size:12px}
   }
   .tabs button.on{color:var(--ink);font-weight:700;background:var(--paper);border-color:var(--line-strong)}
-  /* ===== 휴대폰 화면 (폭 760px 이하) ===== */
-  .mbar{display:none}
-  @media (max-width:760px){
-    .top{position:static;flex-wrap:wrap;gap:6px 8px;padding:8px 10px 0}
-    .top h1{font-size:15px}
-    .brand{gap:8px;margin-right:0}
-    .brand img{height:32px;width:32px}
-    .brand .sub{font-size:11px;margin-top:0}
-    .top .spacer{display:none}
-    .top .who{max-width:120px}
-    .tabs{order:10;width:calc(100% + 20px);margin:2px -10px 0;padding:0 10px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-top:1px solid var(--line)}
-    .tabs::-webkit-scrollbar{display:none}
-    .tabs button{padding:9px 12px;font-size:15px;border:none;border-bottom:3px solid transparent;border-radius:0;background:none;flex:none}
-    .tabs button .w{display:inline}
-    .tabs button .w+.w{margin-top:0}
-    .tabs button.on{border-bottom-color:var(--ink);background:none}
-    .tabs button.btn{margin-right:2px !important;border:none}
-    .fixedhead{position:static;box-shadow:none}
-    .bar{padding:8px 10px;gap:8px 10px}
-    .bar select{max-width:100%}
-    .legend{font-size:12px;gap:4px 10px}
-    .wrap{padding:0 10px 30px}
-    .card{padding:12px}
-    .roomside{flex-direction:column;padding:0 10px 30px;gap:10px}
-    .roomside>div{width:100%}
-    .roombtns{flex-direction:row;flex-wrap:wrap;position:static;min-width:0}
-    .roombtns button{padding:7px 12px}
-    .modal-bg{align-items:flex-end}
-    .modal,.modal.wide{min-width:0;width:100vw;max-width:100vw;max-height:92vh;border-radius:14px 14px 0 0;padding:16px 14px 20px}
-    .modal .row{flex-wrap:wrap}
-    .lecwrap{flex-direction:column;height:auto;padding:0 10px}
-    .lecwrap .left{flex:none;overflow:visible}
-    .lecwrap .right{overflow-x:auto}
-    .lecrow{grid-template-columns:1fr;gap:4px;padding:10px 12px}
-    .sidecol{min-width:0}
-    .main,.subwrap>div{max-width:100%}
-    .main{overflow-x:auto}
-    table.tt thead th{position:static}
-    .mbar{display:flex;align-items:center;gap:6px;margin:8px 0;flex-wrap:wrap}
-    .mbar .wk{flex:1;text-align:center;font-weight:700;font-size:16px;white-space:nowrap}
-    .mbar .wk small{display:block;font-weight:400;color:var(--muted);font-size:12px}
-    .mbar .btn{padding:8px 12px}
-    .mbar .btn.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-    table.tt.mw{width:100%;table-layout:fixed}
-    table.tt.mw th,table.tt.mw td{height:46px;font-size:16px}
-    table.tt.mw td.slot{width:auto;overflow:hidden;word-break:keep-all;line-height:1.1}
-    table.tt.mw td.slot.h,table.tt.mw td.slot.e{font-size:11px;line-height:1.15;white-space:normal}
-    table.tt.mw th.rh{width:44px;font-size:14px}
-    table.tt.mw th.rh small{display:block;font-size:10px;color:var(--muted);line-height:1.1}
-    table.tt.mw th.dh{line-height:1.2;padding:4px 0}
-    table.tt.mw th.dh small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
-    table.tt.mw th.dh.today{background:#fff3a8}
-    table.tt.mw td.sel{outline:2px solid var(--ink);outline-offset:-2px}
-    .minfo{margin:8px 0 0;padding:9px 12px;background:#fff;border:1px solid var(--line);border-radius:8px;font-size:14px;line-height:1.5;min-height:40px}
-    .mnote{margin:6px 0 0;font-size:13px;color:var(--muted)}
-  }
   .spacer{flex:1}
   .who{font-size:14px;color:var(--muted)}
   .btn{padding:7px 14px;border:1px solid var(--line-strong);background:#fff;border-radius:6px}
@@ -291,6 +235,74 @@ table.tt td.today{box-shadow:inset 0 0 0 2px var(--event)}
 table.tt td.today.past{opacity:1}
 .dropzone{position:fixed;inset:0;z-index:900;background:rgba(61,95,214,.12);border:4px dashed var(--event);display:flex;align-items:center;justify-content:center;pointer-events:none;font-size:18px;text-align:center}
 .dropzone>div{background:#fff;padding:22px 30px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.15)}
+  /* ===== 휴대폰 화면 (폭 760px 이하): 보기 위주로 단순하게 ===== */
+  @media (max-width:760px){
+    .pc{display:none !important}
+    body{background:#f4f5f7}
+    .top{position:static;display:block;padding:12px 14px 0;border-bottom:none;background:transparent}
+    .top h1{font-size:17px}
+    .brand{gap:8px;margin:0 0 10px}
+    .brand img{height:30px;width:30px}
+    .brand .sub{font-size:12px;margin-top:1px}
+    .top .spacer,.top>.hint,.sandbox-tag{display:none}
+    .tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:0;background:#e6e8ec;border-radius:10px;padding:3px}
+    .tabs button{padding:9px 0;font-size:15px;border:none;border-radius:8px;background:none;color:var(--muted)}
+    .tabs button .w{display:inline}
+    .tabs button .w+.w{margin-top:0}
+    .tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+    .fixedhead{position:static;box-shadow:none;background:transparent}
+    .bar{padding:12px 14px 4px;gap:8px;flex-wrap:nowrap}
+    .bar>*{display:none !important}
+    .bar>:first-child,.bar>.seg{display:flex !important;align-items:center;gap:6px}
+    .bar>.seg{flex:none}
+    .bar>.seg button{white-space:nowrap}
+    .bar>:first-child{flex:1;min-width:0;font-size:0}
+    .bar>span:first-child{font-size:17px !important}
+    .bar>:first-child select{flex:1;min-width:0;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+    .bar>.seg button{padding:8px 10px;font-size:14px}
+    .wrap{padding:0 14px 30px}
+    .main>p.hint,.roomside p.hint,.memopad .mtool,.memopad .bgs{display:none !important}
+    .withmemo{align-items:stretch}
+    .main{width:100%}
+    .roomside{flex-direction:column;padding:0 14px 30px;gap:10px}
+    .roomside>div{width:100%}
+    .roombtns{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;position:static;min-width:0;scrollbar-width:none}
+    .roombtns::-webkit-scrollbar{display:none}
+    .roombtns button{padding:7px 14px;border-radius:999px;white-space:nowrap;flex:none;border-color:var(--line);font-size:14px}
+    .memopad{border-radius:12px;height:auto !important;min-height:120px;margin-top:6px}
+    .card{padding:12px;border-radius:12px}
+    .modal-bg{align-items:flex-end}
+    .modal,.modal.wide{min-width:0;width:100vw;max-width:100vw;max-height:92vh;border-radius:16px 16px 0 0;padding:18px 16px 22px}
+    .modal .row{flex-wrap:wrap}
+    .lecwrap{flex-direction:column;height:auto;padding:0 14px}
+    .lecwrap .left{flex:none;overflow:visible}
+    .lecwrap .right,.main,.subwrap>div{overflow-x:auto;max-width:100%}
+    table.tt thead th{position:static}
+    /* 주간 목록 */
+    .mweek .nav{display:flex;align-items:center;gap:8px;margin:10px 0 12px}
+    .mweek .nav button{width:40px;height:40px;border:none;border-radius:50%;background:#fff;font-size:15px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+    .mweek .nav button:disabled{opacity:.3}
+    .mweek .nav .wk{flex:1;text-align:center;font-weight:700;font-size:17px}
+    .mweek .nav .wk small{display:block;font-weight:400;color:var(--muted);font-size:13px;margin-top:1px}
+    .mweek .nav .now{width:auto;border-radius:20px;padding:0 14px;font-size:13px;color:var(--muted)}
+    .mday{background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:8px}
+    .mday.today{box-shadow:0 0 0 2px var(--ink)}
+    .mday.past{opacity:.55}
+    .mday .dh{display:flex;align-items:baseline;gap:8px;font-weight:700;font-size:16px}
+    .mday .dh small{font-weight:400;color:var(--muted);font-size:13px}
+    .mday .dh .badge{font-size:11px;font-weight:700;background:var(--ink);color:#fff;border-radius:10px;padding:2px 8px;margin-left:auto}
+    .mday .none{color:#b0b6bf;font-size:14px;margin-top:4px}
+    .mitem{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:15px;line-height:1.3}
+    .mitem .pp{flex:none;width:58px;color:var(--muted);font-size:13px}
+    .mitem .dot{flex:none;width:10px;height:10px;border-radius:3px;border:1px solid rgba(0,0,0,.12)}
+    .mitem .tx{font-weight:700;flex:none}
+    .mitem .ds{color:var(--muted);font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .mitem.warn .tx{color:var(--danger)}
+    .mfree{display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+    .mfree button{min-width:36px;height:32px;border:1px dashed var(--line-strong);border-radius:8px;background:#fff;font-size:14px;color:var(--ink)}
+    .mnote{margin:2px 4px 10px;font-size:13px;color:var(--muted)}
+    .mtip{margin:12px 4px 0;font-size:12px;color:#9aa3ad;text-align:center}
+  }
 </style>
 </head>
 <body>
@@ -419,7 +431,7 @@ const TEST_Q = DEMO_ONLY ? '' : '?test';
 const APP_ID = SANDBOX ? (ROOM ? `${SANDBOX_BASE}-${ROOM}` : SANDBOX_BASE) : (CFG.timetableAppId || 'school-timetable');
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v13.0';
+const VERSION = 'v13.1';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -1135,18 +1147,19 @@ function App() {
       {SANDBOX && <a className="sandbox-tag" href={`${PAGE}${TEST_Q}`} style={{textDecoration:'none'}} title="연습용 페이지입니다. 여기서 한 것은 실제 운영 데이터에 영향을 주지 않습니다. 누르면 방 고르기로 돌아갑니다.">연습용{year.roomName ? ` · ${year.roomName}` : ''}</a>}
       <div className="brand">{(year.logo || CFG.logoUrl) && <img src={year.logo || CFG.logoUrl} alt="" />}<div><h1>학교 통합 시간 관리</h1><div className="sub">{SCHOOL} {year.year}학년도</div></div></div>
       <div className="tabs">
-        <button className="btn" style={{marginRight:8,borderRadius:6}} onClick={goHome} title="내 첫 화면으로">⌂</button>
+        <button className="btn pc" style={{marginRight:8,borderRadius:6}} onClick={goHome} title="내 첫 화면으로">⌂</button>
         <button className={tab==='class'?'on':''} onClick={()=>setTab('class')} title="담임시간표">담임</button>
         <button className={tab==='teacher'?'on':''} onClick={()=>setTab('teacher')} title="전담시간표">전담</button>
-        <button className={tab==='lecture'?'on':''} onClick={()=>setTab('lecture')}><span className="w">외부</span><span className="w">강의</span></button>
+        <button className={'pc'+(tab==='lecture'?' on':'')} onClick={()=>setTab('lecture')}><span className="w">외부</span><span className="w">강의</span></button>
         <button className={tab==='room'?'on':''} onClick={()=>setTab('room')}><span className="w">특별</span><span className="w">실</span></button>
-        <button className={tab==='sub'?'on':''} onClick={()=>setTab('sub')}>보결</button>
-        <button className={tab==='sep'?'on':''} onClick={()=>{ if (isAdmin || sepOpen) setTab('sep'); else setModal({ type:'sepauth' }); }} title="개별학생 교육지원 (개별지도) — 비밀번호가 있어야 들어갑니다. 보결과 서로 연동"><span className="w">{(isAdmin||sepOpen)?'개별':'🔒개별'}</span><span className="w">지도</span></button>
-        <button className={tab==='status'?'on':''} onClick={()=>setTab('status')}>현황</button>
+        <button className={'pc'+(tab==='sub'?' on':'')} onClick={()=>setTab('sub')}>보결</button>
+        <button className={'pc'+(tab==='sep'?' on':'')} onClick={()=>{ if (isAdmin || sepOpen) setTab('sep'); else setModal({ type:'sepauth' }); }} title="개별학생 교육지원 (개별지도) — 비밀번호가 있어야 들어갑니다. 보결과 서로 연동"><span className="w">{(isAdmin||sepOpen)?'개별':'🔒개별'}</span><span className="w">지도</span></button>
+        <button className={'pc'+(tab==='status'?' on':'')} onClick={()=>setTab('status')}>현황</button>
         {SHOW_PLAN_TAB && <button className={tab==='plan'?'on':''} onClick={()=>setTab('plan')} title="월간운영계획을 이 안에서 그대로 봅니다"><span className="w">월간</span><span className="w">계획</span></button>}
-        <button className={tab==='settings'?'on':''} onClick={()=>setTab('settings')} title="설정"><span className="w">⚙️ 설정</span></button>
+        <button className={'pc'+(tab==='settings'?' on':'')} onClick={()=>setTab('settings')} title="설정"><span className="w">⚙️ 설정</span></button>
       </div>
       <div className="spacer"/>
+      <div className="pc" style={{display:'contents'}}>
       {undoN>0 && <button className="btn" onClick={undo}>되돌리기 ({undoN})</button>}
       {(realAdmin || tryRole) && <label className="hint" style={{display:'flex',gap:4,alignItems:'center',whiteSpace:'nowrap'}}>체험
         <select value={tryRole ? `${tryRole.type}:${tryRole.classId||tryRole.teacherId}` : ''} onChange={e=>{ const v=e.target.value; if (!v) { setTryRole(null); return; } const [ty,id]=v.split(':'); if (ty==='담임') setTryRole({ type:'담임', classId:id, name:`${id} 담임` }); else if (ty==='업무담당자') setTryRole({ type:'업무담당자', name:'교무실무사' }); else { const t=teachers.find(x=>x.id===id); setTryRole({ type:'전담', teacherId:id, name:`${t?.name||''} 전담` }); } }} style={{padding:'4px 4px',border:'1px solid var(--line-strong)',borderRadius:6,maxWidth:120,fontSize:13}} title="관리자용 역할 체험 — 다른 역할로 보이는 화면을 확인합니다">
@@ -1162,6 +1175,7 @@ function App() {
       {email ? <button className="btn" onClick={()=>signOut(auth)} title="로그아웃해도 이 컴퓨터에 저장한 역할은 남습니다">로그아웃</button> : <button className="btn" onClick={googleLogin} title="선택 사항 — 어느 컴퓨터에서든 내 역할로 쓰려면 학교 계정을 연결하세요">학교 계정 로그인</button>}
       {email && !accountRole && <button className="btn" onClick={()=>setModal({type:'role', email, name:deviceRole?.name||user.displayName, initial:deviceRole||undefined})}>이 계정에 역할 연결</button>}
       {!isAdmin && <button className="btn" onClick={()=>setModal({type:'admin'})}>관리자</button>}
+      </div>
       <span className="hint" style={{fontSize:12,whiteSpace:'nowrap'}}>made by 너펑이 · {VERSION}</span>
     </div>
 
@@ -1199,17 +1213,17 @@ function App() {
 // ---------- 연간표 격자 (담임·전담 공용) ----------
 function Grid({ weeks, renderCell, notes, onDragStart, onDrop, canDrop, dimPast, onCellClick, onNoteClick, onFill, periods = PERIODS, showNotes = true }) {
   const [over, setOver] = useState(null);
-  const mobile = useMobile(); const [mFull, setMFull] = useState(false);
+  const mobile = useMobile();
   const [fill, setFill] = useState(null); // { fromKey, col, wi, toWi, toCol }  (col = 요일*6 + 교시-1)
   const fillKeys = useMemo(() => { if (!fill || fill.toWi==null) return new Set(); const a = Math.min(fill.wi, fill.toWi), b = Math.max(fill.wi, fill.toWi); const c1 = Math.min(fill.col, fill.toCol), c2 = Math.max(fill.col, fill.toCol); const ks = new Set();
     for (let i=a;i<=b;i++) for (let c=c1;c<=c2;c++) { const k = slotKey(addDays(weeks[i].start, Math.floor(c/6)), (c%6)+1); if (k!==fill.fromKey) ks.add(k); } return ks; }, [fill, weeks]);
   useEffect(() => { const t = setTimeout(scrollToToday, 60); return () => clearTimeout(t); }, [weeks]);
   useEffect(() => { if (!fill) return; document.body.classList.add('filling'); const up = () => { const ks = Array.from(fillKeys); setFill(null); if (ks.length && onFill) onFill(fill.fromKey, ks); }; addEventListener('mouseup', up); return () => { removeEventListener('mouseup', up); document.body.classList.remove('filling'); }; }, [fill, fillKeys]);
-  if (mobile && !mFull) return <MobileWeek weeks={weeks} dimPast={dimPast} editable={!!onCellClick} onFull={()=>setMFull(true)}
-    rows={periods.map(p=>({ key:String(p), head: p===LUNCH ? '점' : p, label: pLabel(p), p }))}
-    cellAt={(date, r) => { const key = slotKey(date, r.p); const c = renderCell(key, date, r.p) || {}; return { ...c, onTap: onCellClick ? ()=>onCellClick(key, date, r.p) : undefined }; }}
-    note={showNotes ? (w => notes?.[w.no] || w.note || '') : undefined} onNoteTap={onNoteClick ? (w => onNoteClick(w.no, notes?.[w.no]||w.note||'')) : undefined} />;
-  return <>{mobile && <div className="mbar"><span className="hint" style={{flex:1}}>전체 표입니다. 옆으로 밀어서 봅니다.</span><button className="btn" onClick={()=>setMFull(false)}>주간 보기</button></div>}<table className="tt">
+  if (mobile) return <MobileWeek weeks={weeks}
+    rows={periods.map(p=>({ key:String(p), label: pLabel(p), p }))}
+    cellAt={(date, r) => renderCell(slotKey(date, r.p), date, r.p) || {}}
+    note={showNotes ? (w => notes?.[w.no] || w.note || '') : undefined} />;
+  return <><table className="tt">
     <thead>
       <tr><th rowSpan={2} style={{width:34}}>주</th><th rowSpan={2} style={{width:100}}>기간</th>{DAYS.map(d=><th key={d} colSpan={periods.length} className="day">{d}</th>)}{showNotes && <th rowSpan={2} style={{width:220}}>비고</th>}</tr>
       <tr>{DAYS.map(d=>periods.map(p=><th key={d+p} className={'pn'+(p===1?' day':'')+(p===LUNCH?' lunchh':'')} style={{width:'var(--cell)'}} title={p===LUNCH?'점심시간 (보결용)':''}>{p===LUNCH?'점':p}</th>))}</tr>
@@ -1248,35 +1262,41 @@ function useMobile() {
   return m;
 }
 const weekIndexOfToday = weeks => { if (!weeks?.length) return 0; let i = weeks.findIndex(w => weekHas(w, TODAY)); if (i >= 0) return i; i = weeks.findIndex(w => w.start > TODAY); return i >= 0 ? i : weeks.length - 1; };
-// rows: [{ key, head, sub, label }]  cellAt(date, row) → { text, cls, style, title, onTap }
-function MobileWeek({ weeks, rows, cellAt, dimPast, note, onNoteTap, editable, editDefault = false, onFull }) {
+// 휴대폰에서는 표 대신 "이번 주 목록": 요일마다 그 날 있는 것만 한 줄씩. 보기 전용(수정은 컴퓨터에서).
+// rows: [{ key, label }]  cellAt(date, row) → { text, cls, style, title, onTap }   bookable: 빈 교시를 눌러 예약(특별실)
+const M_DOT = { lec:'#e9dcff', lock:'#e9dcff', book:'#fff0c2', room:'#dff4ec', h:'#e6e6e6', e:'#dbe4ff' };
+function MobileWeek({ weeks, rows, cellAt, note, bookable }) {
   const sig = (weeks?.[0]?.start || '') + '|' + (weeks?.length || 0);
   const [wi, setWi] = useState(() => weekIndexOfToday(weeks));
-  const [editOn, setEditOn] = useState(editDefault);
-  const [sel, setSel] = useState(null); // { key, text }
-  useEffect(() => { setWi(weekIndexOfToday(weeks)); setSel(null); }, [sig]);
+  useEffect(() => { setWi(weekIndexOfToday(weeks)); }, [sig]);
   const w = weeks[Math.min(wi, weeks.length - 1)]; if (!w) return null;
+  const cur = weekIndexOfToday(weeks);
   const noteText = typeof note === 'function' ? note(w) : '';
+  const clean = t => String(t||'').split(' · ').filter(x => x && !/누르면|끌어서|눌러서/.test(x)).join(' · ');
   return <div className="mweek">
-    <div className="mbar">
-      <button className="btn" disabled={wi<=0} onClick={()=>{ setWi(i=>Math.max(0,i-1)); setSel(null); }} aria-label="이전 주">◀</button>
-      <div className="wk">{w.no}주{weekHas(w, TODAY) ? ' · 이번 주' : ''}<small>{shortDate(w.start)} ~ {shortDate(addDays(w.start, 4))}</small></div>
-      <button className="btn" disabled={wi>=weeks.length-1} onClick={()=>{ setWi(i=>Math.min(weeks.length-1,i+1)); setSel(null); }} aria-label="다음 주">▶</button>
+    <div className="nav">
+      <button disabled={wi<=0} onClick={()=>setWi(i=>Math.max(0,i-1))} aria-label="이전 주">◀</button>
+      <div className="wk">{weekHas(w, TODAY) ? '이번 주' : `${w.no}주`}<small>{shortDate(w.start)} ~ {shortDate(addDays(w.start, 4))}</small></div>
+      {wi!==cur && <button className="now" onClick={()=>setWi(cur)}>이번 주로</button>}
+      <button disabled={wi>=weeks.length-1} onClick={()=>setWi(i=>Math.min(weeks.length-1,i+1))} aria-label="다음 주">▶</button>
     </div>
-    <table className="tt mw"><thead><tr><th className="rh"></th>{DAYS.map((d,di)=>{ const date = addDays(w.start, di); const dd = new Date(date+'T00:00:00'); return <th key={d} className={'dh'+(date===TODAY?' today':'')}>{d}<small>{dd.getMonth()+1}.{dd.getDate()}</small></th>; })}</tr></thead>
-      <tbody>{rows.map(r => <tr key={r.key}><th className="rh">{r.head}{r.sub && <small>{r.sub}</small>}</th>
-        {DAYS.map((d,di)=>{ const date = addDays(w.start, di); const c = cellAt(date, r) || {}; const k = date+'|'+r.key;
-          return <td key={k} className={['slot', c.cls||'', dimPast&&isPast(date)?'past':'', date===TODAY?'today':'', sel?.key===k?'sel':''].join(' ')} style={c.style||{}}
-            onClick={()=>{ setSel({ key:k, text:[fmtDate(date)+' '+r.label, typeof c.text==='string' && c.text ? c.text : '', c.title||''].filter(Boolean).join(' · ') }); if (editOn && c.onTap) c.onTap(); }}>{c.text||''}</td>; })}
-      </tr>)}</tbody></table>
-    <div className="minfo">{sel ? sel.text : <span className="hint">칸을 누르면 자세한 내용이 여기에 보입니다.</span>}</div>
-    {noteText && <div className="mnote" onClick={editOn && onNoteTap ? ()=>onNoteTap(w) : undefined}>비고: {noteText}</div>}
-    <div className="mbar">
-      <button className="btn" onClick={()=>{ setWi(weekIndexOfToday(weeks)); setSel(null); }}>이번 주</button>
-      {editable && <button className={'btn'+(editOn?' on':'')} onClick={()=>setEditOn(v=>!v)} title="켜면 칸을 눌러 수정할 수 있습니다">{editOn ? '수정 켜짐' : '수정'}</button>}
-      <span style={{flex:1}}/>
-      {onFull && <button className="btn" onClick={onFull}>전체 표</button>}
-    </div>
+    {noteText && <div className="mnote">{noteText}</div>}
+    {DAYS.map((d,di)=>{ const date = addDays(w.start, di); const dd = new Date(date+'T00:00:00');
+      const items = []; const free = [];
+      for (const r of rows) { const c = cellAt(date, r) || {}; const cls = c.cls || '';
+        if (!c.text || /faint|free/.test(cls)) { if (bookable && c.onTap && !isPast(date)) free.push({ r, c }); continue; }
+        const kind = (cls.match(/lesson|lec|lock|book|room|\bh\b|\be\b/)||[''])[0]; const ds = clean(c.title);
+        const last = items[items.length-1];
+        if (last && typeof c.text==='string' && last.text===c.text && last.ds===ds && last.kind===kind) { last.to = r.label; continue; }
+        items.push({ key:r.key, from:r.label, to:null, text:c.text, ds, kind, warn:/conflict|clash/.test(cls), color: c.style?.background || M_DOT[kind] || '#fff', onTap: bookable ? c.onTap : undefined }); }
+      return <div key={d} className={'mday'+(date===TODAY?' today':'')+(isPast(date)?' past':'')}>
+        <div className="dh">{d}요일<small>{dd.getMonth()+1}월 {dd.getDate()}일</small>{date===TODAY && <span className="badge">오늘</span>}</div>
+        {!items.length && <div className="none">없음</div>}
+        {items.map(it => <div key={it.key} className={'mitem'+(it.warn?' warn':'')} onClick={it.onTap}>
+          <span className="pp">{it.to ? `${it.from.replace('교시','')}~${it.to}` : it.from}</span><i className="dot" style={{background:it.color}}/><span className="tx">{it.text}</span>{it.ds && <span className="ds">{it.ds}</span>}</div>)}
+        {bookable && free.length>0 && <div className="mfree">예약 {free.map(x => <button key={x.r.key} onClick={x.c.onTap}>{x.r.short}</button>)}</div>}
+      </div>; })}
+    <div className="mtip">{bookable ? '빈 교시 번호를 누르면 예약, 예약한 줄을 누르면 지울 수 있습니다.' : '휴대폰에서는 보기만 됩니다. 수정은 컴퓨터에서 해 주세요.'}</div>
   </div>;
 }
 // ---------- 담임시간표 ----------
@@ -1528,7 +1548,7 @@ function TeacherView({ year, teachers, ctt, lessons, lectures, canEditTeacher, r
       <div className="spacer"/>
       <button className="btn" onClick={()=>onSelfEdit('__new')} title="목록에 없는 전담 선생님을 새로 등록합니다">+ 새 전담 등록</button>
     </div>
-    {t && hourRows.length>0 && <div style={{padding:'0 18px 10px'}}>
+    {t && hourRows.length>0 && <div className="pc" style={{padding:'0 18px 10px'}}>
       <table className="ov"><thead><tr><th style={{width:50}}>과목</th>{hourRows.map(r=><th key={r.subject+r.classId} style={{background:gradeColor(r.classId),minWidth:44}}>{classCode(r.classId)}</th>)}<th style={{minWidth:50}}>합계</th></tr></thead>
         <tbody><tr><td className="wk">현재</td>{hourRows.map(r=><td key={r.subject+r.classId} style={{fontWeight:700,color: r.exp!=null && r.n!==r.exp ? 'var(--danger)' : 'inherit'}}>{r.has ? r.n : '—'}</td>)}<td style={{fontWeight:700}}>{hourRows.reduce((a,r)=>a+r.n,0)}</td></tr>
         <tr><td className="wk">기준</td>{hourRows.map(r=><td key={r.subject+r.classId} className="hint">{r.exp ?? '·'}{r.mode==='year'&&<small> 연</small>}</td>)}<td className="hint">{hourRows.reduce((a,r)=>a+(r.exp||0),0)||'·'}</td></tr>
@@ -2359,7 +2379,7 @@ function RoomView({ year, bell, classList, teachers, ctt, lessons, bookings, lec
   const [sem, setSem] = useState(() => semOfToday(year));
   const [dimPast, setDimPast] = useState(readPref('dimPast', true));
   const [headRef, fixedStyle] = useFixedHead();
-  const mobile = useMobile(); const [mFull, setMFull] = useState(false);
+  const mobile = useMobile();
   useEffect(()=>{ if (!room && rooms.length) setRoom(rooms[0].name); }, [rooms]);
   useEffect(()=>{ if (room) history.replaceState(null,'',`#/room/${encodeURIComponent(room)}`); }, [room]);
   const weeks = year.semesters?.[sem]?.weeks || [];
@@ -2395,10 +2415,10 @@ function RoomView({ year, bell, classList, teachers, ctt, lessons, bookings, lec
     : <div className="roomside">
       <div className="roombtns">{rooms.map(r=><button key={r.name} className={room===r.name?'on':''} onClick={()=>setRoom(r.name)}>{r.name}</button>)}</div>
       <div style={mobile ? {overflowX:'auto'} : undefined}>
-      {mobile && !mFull ? <MobileWeek weeks={weeks} dimPast={dimPast} editable editDefault onFull={()=>setMFull(true)}
-        rows={cols.map(c=>({ key:c.key, head:c.p, sub: c.label ? c.label.replace(/학년/g,'') : c.s, label:`${c.p}교시 ${c.s}~${c.e}${c.label?' '+c.label:''}`, c }))}
+      {mobile ? <MobileWeek weeks={weeks} bookable
+        rows={cols.map(c=>({ key:c.key, short: c.label ? `${c.p}(${c.label.replace(/학년/g,'')})` : String(c.p), label:`${c.p}교시`, c }))}
         cellAt={(date, r) => ({ ...cellOf(date, r.c), onTap: ()=>onClick(date, r.c) })} />
-      : <>{mobile && <div className="mbar"><span className="hint" style={{flex:1}}>전체 표입니다. 옆으로 밀어서 봅니다.</span><button className="btn" onClick={()=>setMFull(false)}>주간 보기</button></div>}
+      : <>
       <table className="tt"><thead>
         <tr><th rowSpan={2} style={{width:34}}>주</th><th rowSpan={2} style={{width:112}}>기간</th>{DAYS.map(d=><th key={d} colSpan={cols.length} className="day">{d}</th>)}</tr>
         <tr>{DAYS.map(d=>cols.map((c,i)=><th key={d+c.key} className={'pn'+(i===0?' day':'')} style={{width:'var(--cell)'}} title={`${c.p}교시 ${c.s}~${c.e}${c.label?' · '+c.label:''}`}>{c.p}{c.label && <small>{c.label.replace(/학년/g,'')}</small>}</th>))}</tr></thead>
