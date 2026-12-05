@@ -431,7 +431,7 @@ const TEST_Q = DEMO_ONLY ? '' : '?test';
 const APP_ID = SANDBOX ? (ROOM ? `${SANDBOX_BASE}-${ROOM}` : SANDBOX_BASE) : (CFG.timetableAppId || 'school-timetable');
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v13.4';
+const VERSION = 'v13.5';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -1268,6 +1268,50 @@ function Grid({ weeks, renderCell, notes, onDragStart, onDrop, canDrop, dimPast,
   </table></>;
 }
 
+// ---------- 시간표 인쇄: 화면의 학기 표를 그대로 새 창에 옮겨 A4 가로 한 쪽에 맞춘다 ----------
+function printTimetable(title, legendHtml, toast) {
+  const src = document.querySelector('.main table.tt');
+  if (!src) { toast && toast('인쇄할 시간표가 없습니다.', true); return; }
+  const t = src.cloneNode(true);
+  t.querySelectorAll('.fh').forEach(n => n.remove());
+  t.querySelectorAll('[title]').forEach(n => n.removeAttribute('title'));
+  t.querySelectorAll('[draggable]').forEach(n => n.removeAttribute('draggable'));
+  t.querySelectorAll('td,th').forEach(n => { n.classList.remove('past', 'today', 'fillsel', 'over', 'bad'); n.style.width = ''; n.style.cursor = ''; });
+  t.querySelectorAll('tr').forEach(n => n.classList.remove('thisweek'));
+  const rows = t.querySelectorAll('tbody tr').length || 1;
+  const css = Array.from(document.querySelectorAll('style')).map(x => x.textContent).join('\n').replace(/<\/style/gi, '');
+  const esc = x => String(x||'').replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
+  const today = new Date(); const stamp = `${today.getFullYear()}. ${today.getMonth()+1}. ${today.getDate()}.`;
+  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style><style>
+@page{size:A4 landscape;margin:8mm}
+*{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important}
+html,body{margin:0;padding:0;background:#fff !important;font-size:9pt}
+.ph{display:flex;align-items:baseline;gap:12px;margin:0 0 2mm;height:8mm}
+.ph h1{font-size:14pt;margin:0;white-space:nowrap}
+.ph .lg{flex:1;font-size:8.5pt;color:#444;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.ph .lg i{display:inline-block;width:10px;height:10px;border:1px solid #999;margin-right:3px;vertical-align:-1px}
+.ph .dt{font-size:8pt;color:#777;white-space:nowrap}
+table.tt{width:100% !important;table-layout:fixed;border-collapse:collapse}
+table.tt thead th{position:static !important;box-shadow:none !important;height:5mm !important;font-size:8.5pt !important}
+table.tt th,table.tt td{border:.6pt solid #888 !important;padding:0 !important;line-height:1 !important;overflow:hidden;white-space:nowrap}
+table.tt tbody td{height:calc((190mm - 10mm - 10mm) / ${rows}) !important;font-size:9pt !important}
+table.tt td.slot{width:auto !important}
+table.tt td.slot.h,table.tt td.slot.e{font-size:7pt !important}
+table.tt td.slot small{font-size:6pt !important}
+table.tt thead tr:first-child th:nth-child(1){width:3% !important}
+table.tt thead tr:first-child th:nth-child(2){width:8.5% !important}
+table.tt td.wk,table.tt td.period{width:auto !important;font-size:8pt !important}
+table.tt td.note{font-size:7pt !important;white-space:normal;text-align:left;padding:0 2px !important;line-height:1.1 !important}
+table.tt thead tr:first-child th[rowspan]:last-child{width:15% !important}
+table.tt th.day,table.tt td.first{border-left:1.4pt solid #444 !important}
+.bar2{margin:10px 0;font:14px sans-serif}
+@media print{.bar2{display:none}}
+</style></head><body><div class="bar2"><button onclick="window.print()">인쇄</button> A4 가로 한 쪽에 맞춰져 있습니다. 인쇄 창에서 「배경 그래픽」을 켜야 색이 나옵니다.</div>
+<div class="ph"><h1>${esc(title)}</h1><div class="lg">${legendHtml||''}</div><div class="dt">${esc(SCHOOL)} · ${stamp}</div></div>${t.outerHTML}
+<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>`;
+  const w = window.open('', '_blank', 'width=1200,height=850'); if (!w) { toast && toast('새 창이 막혔습니다. 브라우저의 팝업 차단을 풀어 주세요.', true); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+}
 // ---------- 휴대폰용 주간 보기 ----------
 // 좁은 화면에서는 22주 × 30칸 표 대신 한 주(요일 5칸 × 교시)만 크게 보여 준다. ◀ ▶ 로 주를 넘긴다.
 function useMobile() {
@@ -1486,6 +1530,7 @@ function ClassView({ year, classList, teachers, ctt, lessons, lectures, canEditC
       <div className="legend">{subjectStats.map(x=><span key={x.teacher.id+x.sub.subject} title={(x.mode==='year'?'연간 기준 · ':'')+(x.exp!=null?`기준 ${x.exp}시간`:'')}><i style={{background:x.teacher.color}}/>{x.sub.subject} {x.teacher.name} <b style={{color:x.exp!=null&&x.n!==x.exp?'var(--danger)':'inherit'}}>{x.n}</b>{x.exp!=null&&`/${x.exp}`}{x.mode==='year'&&<small style={{color:'var(--muted)'}}>연간</small>}</span>)}<span><i style={{background:'var(--holiday)'}}/>휴업·행사</span><span style={{color:'var(--event)',textDecoration:'underline'}}>행사시간</span></div>
       <input ref={fileRef} type="file" accept=".hwpx,.hwp" multiple style={{display:'none'}} onChange={e=>{ const fs = Array.from(e.target.files||[]); e.target.value=''; if (!fs.length) return; const hwp = fs.filter(f=>/\.hwp$/i.test(f.name)); if (hwp.length) { setModal({ type:'confirm', title:'hwp 파일은 올릴 수 없습니다', body:<p><b>{hwp.map(f=>f.name).join(', ')}</b><br/><br/>한글에서 파일을 연 뒤 <b>다른 이름으로 저장 → 파일 형식 「HWPX 문서 (*.hwpx)」</b>로 저장해서 올려 주세요. 전담 칸 배경색은 그대로 유지됩니다.</p>, actions:[{label:'닫기',on:()=>setModal(null)},{label:'올리는 방법 보기',primary:true,on:()=>setModal({type:'uploadHelp'})}] }); return; } onUpload(fs); }} />
       <button className="btn primary" disabled={!edit} onClick={()=>fileRef.current.click()} title="여러 파일을 한 번에 선택하거나, 파일을 이 화면에 끌어다 놓아도 됩니다">연간시간표(hwpx) 올리기</button>
+      <button className="btn" disabled={!T} title="이 학기 시간표를 A4 가로 한 쪽으로 인쇄" onClick={()=>printTimetable(`${classLabel(cid)} ${sem}학기 시간표`, subjectStats.map(x=>`<span><i style="background:${x.teacher.color}"></i>${x.sub.subject} ${x.teacher.name}</span>`).join('') + '<span><i style="background:#e6e6e6"></i>휴업·행사</span><span>외 = 외부강의</span>', toast)}>🖨 인쇄</button>
       <button className="btn" onClick={()=>setModal({type:'uploadHelp', pick: edit ? ()=>fileRef.current.click() : null})} title="스쿨마스터 파일 준비 방법">올리는 방법 ?</button>
     </div></div>
     {!classList.length ? <div className="empty">설정에서 학급 수를 먼저 입력해 주세요.</div>
@@ -1561,6 +1606,7 @@ function TeacherView({ year, teachers, ctt, lessons, lectures, canEditTeacher, r
       <PastToggle value={dimPast} onChange={setDimPast} />
       <TodayBtn sem={sem} year={year} setSem={setSem} />
       <div className="spacer"/>
+      <button className="btn" disabled={!t || !weeks.length} title="이 학기 시간표를 A4 가로 한 쪽으로 인쇄" onClick={()=>printTimetable(`${t?.name||''} 전담 ${sem}학기 시간표`, '<span>칸의 숫자 = 학년 반 (예: 41 = 4학년 1반)</span>', toast)}>🖨 인쇄</button>
       <button className="btn" onClick={()=>onSelfEdit('__new')} title="목록에 없는 전담 선생님을 새로 등록합니다">+ 새 전담 등록</button>
     </div>
     {t && hourRows.length>0 && <div className="pc" style={{padding:'0 18px 10px'}}>
