@@ -109,7 +109,7 @@
   table.tt td.note.ed:hover{background:#f6f7f9}
   .sec{background:#fff;border:1px solid var(--line);border-radius:10px;margin:14px 18px 0;padding:16px 18px}
   .lecwrap{display:flex;gap:14px;align-items:stretch;padding:0 18px;height:calc(100vh - var(--fixed,53px) - 8px)}
-  .lecwrap .left{flex:0 0 600px;overflow:auto;padding-bottom:20px}
+  .lecwrap .left{flex:0 0 470px;overflow:auto;padding-bottom:20px}
   .lecwrap .right{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;padding-bottom:12px}
   .lecwrap .right .sec{display:flex;flex-direction:column;min-height:0;flex:1}
   .lecwrap .right .ttscroll{overflow:auto;flex:1;min-height:0}
@@ -123,6 +123,10 @@
   .sec.compact .field input:focus,.sec.compact .field select:focus,.lecwrap .left select:focus,.lecwrap .left input:focus{outline:2px solid #f0b400;outline-offset:0;background:#fff}
   .lecwrap .left .sec.compact{padding:10px 12px}
   .lecwrap .left .vform{gap:8px}
+  .lecwrap .left .formgrid{gap:8px 12px}
+  .lecwrap .left .sec.compact:first-child{margin-top:10px}
+  .lecwrap .left .sec.compact+.sec.compact{margin-top:8px}
+  .lecwrap .right .sec{margin-top:10px}
   .lecwrap .left .field{font-size:12px;gap:3px}
   .lecwrap .left .field input,.lecwrap .left .field select{font-size:14px;padding:4px 7px}
   .lecwrap .left .seg button{padding:5px 9px;font-size:13px}
@@ -440,7 +444,7 @@ const TEST_Q = DEMO_ONLY ? '' : '?test';
 const APP_ID = SANDBOX ? (ROOM ? `${SANDBOX_BASE}-${ROOM}` : SANDBOX_BASE) : (CFG.timetableAppId || 'school-timetable');
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v14.6';
+const VERSION = 'v14.7';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -2476,6 +2480,7 @@ function LectureEditor({ aiOn, aiCall, log, year, bell, classList, teachers, ctt
   const req = <b style={{color:'#f08c00',marginLeft:2}} title="꼭 넣어야 하는 항목">*</b>;
   const field = (label, el, must) => <div className="field"><span>{label}{must && req}</span>{el}</div>;
   // ----- 너펑(AI): 조건 문장 → 강의 정보·반복 일정 칸 채우기. 배치 계산은 기존 generate 가 하고, 미리보기 창에서 확인 후 배정 -----
+  const [aiOpen, setAiOpen] = useState(false);
   const [aiText, setAiText] = useState(''); const [aiBusy, setAiBusy] = useState(false); const [aiReply, setAiReply] = useState(''); const [aiErr, setAiErr] = useState(false);
   const aiRun = async () => {
     const text = aiText.trim(); if (!text || aiBusy) return; setAiBusy(true); setAiErr(false); setAiReply('');
@@ -2536,27 +2541,30 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
   const slotsIn = (cid, wk) => slots.filter(sl=>sl.classId===cid && sl.date>=wk.start && sl.date<addDays(wk.start,7)).sort((a,b)=>a.date.localeCompare(b.date)||a.p-b.p);
   const curWeekIdx = weeks.findIndex(x => TODAY>=x.start && TODAY<addDays(x.start,7));
   return <div style={fixedStyle}>
+    {aiOpen && <Modal title={<span><AiMark/>너펑으로 채우기</span>} onClose={()=>setAiOpen(false)}>
+      <p className="hint" style={{marginTop:0}}>조건을 말로 적으면 노란 칸을 채웁니다. 배정은 채워진 내용을 확인한 뒤 [반복 일정 배정]을 눌러야 됩니다.</p>
+      <p style={{margin:'0 0 8px',padding:'8px 10px',background:'#f3f7ff',borderRadius:6,fontSize:14}}>예) 소프트웨어 교육, 2차시 연속, 반마다 다른 시간, 목요일 또는 금요일, 10월 둘째주부터 4회, 컴퓨터실</p>
+      <textarea value={aiText} onChange={e=>setAiText(e.target.value)} disabled={aiBusy} rows={4} autoFocus placeholder="조건을 말로 적기" onKeyDown={e=>{ if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); aiRun(); } }} style={{width:'100%',padding:10,border:'1px solid #d8c46a',background:'#fffbe6',borderRadius:6,font:'inherit',fontSize:15}}/>
+      {aiReply && <div className={aiErr ? 'warn' : ''} style={{marginTop:8,whiteSpace:'pre-wrap',fontSize:14,lineHeight:1.5}}>{aiReply}</div>}
+      <div className="row"><button className="btn" onClick={()=>setAiOpen(false)}>닫기</button><button className="btn primary" disabled={aiBusy || !aiText.trim()} onClick={aiRun}>{aiBusy ? '너펑이 생각하는 중…' : '보내기'}</button></div>
+    </Modal>}
     <div className="fixedhead" ref={headRef} style={{zIndex:15}}>
     <div className="top" style={{position:'static',padding:'8px 18px'}}>
       <span style={{fontWeight:700,fontSize:17,background:GRADE_COLORS[f.grade],padding:'2px 10px',borderRadius:6}}>{f.grade==='유'?'유치원':f.grade+'학년'}</span>
       <span style={{fontWeight:700,fontSize:17}}>{f.id ? '강의 수정' : '새 강의 배정'}</span>
       <span className="hint">{lecName(f) || '강의명 미입력'} · {slots.length}칸 배정됨</span>
+      {aiOn && <button className="btn" style={{borderColor:'#8fa8d6',color:'#1e4fb8',marginLeft:8}} onClick={()=>setAiOpen(true)} title="조건을 말로 적으면 노란 칸을 채워 줍니다"><AiMark/>너펑으로 채우기</button>}
       <div className="spacer"/>
       {f.id && <button className="btn danger" onClick={del}>삭제</button>}
       <button className="btn" onClick={onClose}>닫기</button>
       <span className="hint" style={{textAlign:'right',lineHeight:1.3}}>저장하면 담임시간표, 특별실 시간표{isNoncurr(f)?'':', 일정표'}에<br/>자동으로 입력됩니다</span>
       <button className="btn save" disabled={busy} onClick={save}>저장</button>
     </div>
-    {aiOn && <div className="sec compact" style={{margin:'8px 18px 0',background:'#f3f7ff',borderColor:'#c7d7f5'}}>
-      <div className="hint" style={{margin:'0 0 6px',fontSize:13}}>조건을 말로 적으면 아래 칸을 채웁니다. 예) 소프트웨어 교육, 2차시 연속, 반마다 다른 시간, 목요일 또는 금요일, 10월 둘째주부터 4회, 컴퓨터실</div>
-      <form style={{display:'flex',gap:8,alignItems:'center'}} onSubmit={e=>{ e.preventDefault(); aiRun(); }}>
-        <b style={{color:'#1e4fb8',whiteSpace:'nowrap'}}><AiMark/>너펑</b>
-        <input value={aiText} onChange={e=>setAiText(e.target.value)} disabled={aiBusy} placeholder={aiBusy ? '너펑이 생각하는 중…' : '조건을 말로 적기'} style={{flex:1,padding:'7px 10px',border:'1px solid var(--line-strong)',borderRadius:6,fontSize:14}}/>
-        <button className="btn primary" type="submit" disabled={aiBusy || !aiText.trim()} style={{padding:'6px 12px'}}>{aiBusy ? '…' : '보내기'}</button>
-      </form>
-      {aiReply && <div className={aiErr ? 'warn' : 'hint'} style={{marginTop:6,whiteSpace:'pre-wrap'}}>{aiReply}</div>}
-    </div>}
-    <div className="sec compact" style={{margin:'8px 18px 10px'}}>
+    </div>
+
+    <div className="lecwrap">
+    <div className="left">
+    <div className="sec compact">
       <h3><span className="num">1</span>강의 정보</h3>
       <div className="formgrid">
         {field('종류', <select value={f.kind} onChange={e=>up('kind',e.target.value)}><option>외부강의</option><option>영양</option><option>보건</option><option>상담</option></select>, true)}
@@ -2567,12 +2575,7 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
         {field('연속차시 여부', <select value={f.session||1} onChange={e=>up('session',Number(e.target.value))} title="한 번 올 때 2시간 이상을 연속으로 하는 경우 선택합니다. 시간표에서 시작 교시를 누르면 그 수만큼 이어서 들어갑니다."><option value={1}>연속 아님 (1시간)</option><option value={2}>2시간 연속</option><option value={3}>3시간 연속</option><option value={4}>4시간 연속</option></select>)}
         {field('대상 학급', <div style={{display:'flex',gap:4}}>{gradeClasses.map(c=><button key={c} type="button" className="btn" style={{padding:'5px 12px',background:f.classes.includes(c)?'var(--ink)':gradeColor(c),color:f.classes.includes(c)?'#fff':'var(--ink)',borderColor:f.classes.includes(c)?'var(--ink)':'transparent'}} onClick={()=>up('classes', f.classes.includes(c) ? f.classes.filter(x=>x!==c) : [...f.classes,c].sort())}>{c.split('-')[1]}반</button>)}<button type="button" className="btn" style={{padding:'5px 10px'}} onClick={()=>up('classes', f.classes.length===gradeClasses.length ? [] : gradeClasses)}>{f.classes.length===gradeClasses.length?'전체 해제':'전체'}</button></div>, true)}
       </div>
-      <p className="hint" style={{margin:'10px 0 0'}}>저장하면 대상 학급의 담임시간표와 {f.room||'선택한 특별실'} 시간표{isNoncurr(f)?'':', 월간운영계획 일정표'}에 자동으로 들어갑니다. 시간표 칸에는 <span className={'tag'+(isNoncurr(f)?' b':'')}>{lecLabel(f)}</span>로 표시됩니다{isNoncurr(f) ? '' : f.subject ? ` (과목 ${subjectName(f.subject)})` : ' — 과목을 고르면 외(창)처럼 과목 글자가 함께 나옵니다'}.</p>
     </div>
-    </div>
-
-    <div className="lecwrap">
-    <div className="left">
     <div className="sec compact">
       <h3><span className="num">2</span>일정 만들기 <span className="desc">전담, 휴업일, 다른 강의와 겹치는 주는 건너뜁니다</span></h3>
       <div className="vform">
