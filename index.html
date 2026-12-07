@@ -496,7 +496,7 @@ ${t}`;
                   const numCls = di === 0 || holi ? 'text-red-500' : di === 6 ? 'text-blue-600' : 'text-gray-700';
                   const list = byDate[dateStr] || [];
                   return (
-                    <div key={dateStr} onClick={() => onDay(dateStr)} className={`min-h-[96px] border-r border-gray-200 last:border-r-0 p-1 cursor-pointer hover:bg-blue-50/60 ${holi || di === 0 ? 'bg-red-50/40' : di === 6 ? 'bg-blue-50/30' : 'bg-white'}`}>
+                    <div key={dateStr} onClick={() => onDay(dateStr)} className={`min-h-[96px] border-r border-gray-200 last:border-r-0 p-1 cursor-pointer hover:bg-blue-50/60 ${isToday ? 'bg-yellow-100' : holi || di === 0 ? 'bg-red-50/80' : di === 6 ? 'bg-blue-50/80' : 'bg-white'}`}>
                       <div className="flex items-center justify-between mb-0.5">
                         <span className={`text-xs font-bold w-6 h-6 flex items-center justify-center rounded-full ${isToday ? 'bg-blue-600 text-white' : numCls}`}>{dayNo}</span>
                         {holi && <span className="text-[10px] text-red-500 truncate ml-1" title={holi}>{holi}</span>}
