@@ -446,6 +446,8 @@ const LIVE_APP_ID = SANDBOX ? (ROOM ? `${SANDBOX_BASE}-${ROOM}` : SANDBOX_BASE) 
 const ARCH = (new URLSearchParams(location.search).get('y') || '').replace(/\D/g,'').slice(0,4);
 const archId = y => `${LIVE_APP_ID}-y${y}`;
 const APP_ID = ARCH ? archId(ARCH) : LIVE_APP_ID;
+// 보관 자료 주소와 현재 학년도 주소 (연습용 방 표시 같은 다른 주소 값은 그대로 둔다)
+const yearUrl = y => { const p = new URLSearchParams(location.search); y ? p.set('y', y) : p.delete('y'); const q = p.toString().replace(/=(&|$)/g,'$1'); return PAGE + (q ? '?'+q : ''); };
 if (ARCH) document.title = `[${ARCH}학년도 보관] ${document.title}`;
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
@@ -1189,14 +1191,14 @@ function App() {
   };
 
   if (!user || !year) return <div className="empty">불러오는 중…</div>;
-  if (ARCH && yearExists===false) return <div className="empty"><p>{ARCH}학년도 보관 자료가 없습니다.</p><a className="btn primary" href={PAGE} style={{textDecoration:'none'}}>현재 학년도로 돌아가기</a></div>;
-  if (ARCH && !realAdmin) return <div className="empty"><p><b>{ARCH}학년도 보관 자료</b>는 관리자만 볼 수 있습니다.</p><div style={{display:'flex',gap:8,justifyContent:'center'}}><button className="btn primary" onClick={()=>setModal({type:'admin'})}>관리자 암호 입력</button><a className="btn" href={PAGE} style={{textDecoration:'none'}}>현재 학년도로 돌아가기</a></div>
+  if (ARCH && yearExists===false) return <div className="empty"><p>{ARCH}학년도 보관 자료가 없습니다.</p><a className="btn primary" href={yearUrl('')} style={{textDecoration:'none'}}>현재 학년도로 돌아가기</a></div>;
+  if (ARCH && !realAdmin) return <div className="empty"><p><b>{ARCH}학년도 보관 자료</b>는 관리자만 볼 수 있습니다.</p><div style={{display:'flex',gap:8,justifyContent:'center'}}><button className="btn primary" onClick={()=>setModal({type:'admin'})}>관리자 암호 입력</button><a className="btn" href={yearUrl('')} style={{textDecoration:'none'}}>현재 학년도로 돌아가기</a></div>
     {modal?.type==='admin' && <AdminModal adminHash={adminHash} onOk={adminUnlock} onClose={()=>setModal(null)} />}{toastEl}</div>;
   if (SANDBOX && ROOM && (seeding || yearExists===false)) return <div className="empty"><p>연습 방 초기 자료를 채우는 중입니다… (10~20초)</p><p className="hint">24학급 시간표, 전담 5명, 외부강의, 예약, 보결, 개별지도 기록을 만들고 있습니다.</p></div>;
 
   return <>
     <div className="top">
-      {ARCH && <a className="sandbox-tag" href={PAGE} style={{textDecoration:'none',background:'#6d28d9'}} title="지난 학년도 보관 자료입니다. 여기서 고친 것은 현재 학년도에 영향을 주지 않습니다. 누르면 현재 학년도로 돌아갑니다.">{ARCH}학년도 보관 자료 · 현재로</a>}
+      {ARCH && <a className="sandbox-tag" href={yearUrl('')} style={{textDecoration:'none',background:'#6d28d9'}} title="지난 학년도 보관 자료입니다. 여기서 고친 것은 현재 학년도에 영향을 주지 않습니다. 누르면 현재 학년도로 돌아갑니다.">{ARCH}학년도 보관 자료 · 현재로</a>}
       {SANDBOX && <a className="sandbox-tag" href={`${PAGE}${TEST_Q}`} style={{textDecoration:'none'}} title="연습용 페이지입니다. 여기서 한 것은 실제 운영 데이터에 영향을 주지 않습니다. 누르면 방 고르기로 돌아갑니다.">연습용{year.roomName ? ` · ${year.roomName}` : ''}</a>}
       <div className="brand" onClick={goHome} style={{cursor:'pointer'}} title="내 첫 화면으로">{(year.logo || CFG.logoUrl) && <img src={year.logo || CFG.logoUrl} alt="" />}<div><h1>학교 통합 시간 관리</h1><div className="sub">{SCHOOL} {year.year}학년도</div></div></div>
       <div className="tabs">
@@ -2326,7 +2328,7 @@ function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBla
       <table className="form" style={{marginBottom:18}}><tbody>
         <tr><td style={{width:230,verticalAlign:'top'}}><button className="btn" style={{width:210}} onClick={onArchive}>지금 자료를 {year.year}학년도로 보관</button></td>
           <td>지금 상태를 그대로 복사해 둡니다. 「새 학년도로 초기화」를 누르면 자동으로 먼저 보관하므로, 평소에는 누를 필요가 없습니다.</td></tr>
-        <tr><td style={{verticalAlign:'top'}}><b>보관된 학년도</b></td><td>{(archives||[]).length ? (archives||[]).map(a => <div key={a.year} style={{display:'flex',gap:10,alignItems:'center',marginBottom:4}}><a className="btn primary" style={{textDecoration:'none',padding:'4px 12px'}} href={`${PAGE}?y=${a.year}`} target="_blank" rel="noopener">{a.year}학년도 열기</a><span className="hint">{String(a.at||'').slice(0,10)} 보관{a.by ? ' · '+a.by : ''}</span></div>) : <span className="hint">아직 없습니다.</span>}
+        <tr><td style={{verticalAlign:'top'}}><b>보관된 학년도</b></td><td>{(archives||[]).length ? (archives||[]).map(a => <div key={a.year} style={{display:'flex',gap:10,alignItems:'center',marginBottom:4}}><a className="btn primary" style={{textDecoration:'none',padding:'4px 12px'}} href={yearUrl(a.year)} target="_blank" rel="noopener">{a.year}학년도 열기</a><span className="hint">{String(a.at||'').slice(0,10)} 보관{a.by ? ' · '+a.by : ''}</span></div>) : <span className="hint">아직 없습니다.</span>}
           <div className="hint">새 탭에서 그 학년도에 쓰던 그대로 열리고 고칠 수도 있습니다. 관리자만 들어갈 수 있으며, 거기서 고친 것은 현재 학년도에 영향을 주지 않습니다.</div></td></tr>
       </tbody></table></>}
       <h3>초기화</h3>
