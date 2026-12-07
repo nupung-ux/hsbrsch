@@ -451,7 +451,7 @@ const yearUrl = y => { const p = new URLSearchParams(location.search); y ? p.set
 if (ARCH) document.title = `[${ARCH}학년도 보관] ${document.title}`;
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v15.1';
+const VERSION = 'v15.2';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -2326,7 +2326,7 @@ function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBla
       </tbody></table>
       {onArchive && <><h3>지난 학년도</h3>
       <table className="form" style={{marginBottom:18}}><tbody>
-        <tr><td style={{width:230,verticalAlign:'top'}}><button className="btn" style={{width:210}} onClick={onArchive}>지금 자료를 {year.year}학년도로 보관</button></td>
+        <tr><td style={{width:230,verticalAlign:'top'}}><button className="btn" style={{width:210}} onClick={onArchive}>지금 자료를 {year.year}학년도로<br/>보관</button></td>
           <td>지금 상태를 그대로 복사해 둡니다. 「새 학년도로 초기화」를 누르면 자동으로 먼저 보관하므로, 평소에는 누를 필요가 없습니다.</td></tr>
         <tr><td style={{verticalAlign:'top'}}><b>보관된 학년도</b></td><td>{(archives||[]).length ? (archives||[]).map(a => <div key={a.year} style={{display:'flex',gap:10,alignItems:'center',marginBottom:4}}><a className="btn primary" style={{textDecoration:'none',padding:'4px 12px'}} href={yearUrl(a.year)} target="_blank" rel="noopener">{a.year}학년도 열기</a><span className="hint">{String(a.at||'').slice(0,10)} 보관{a.by ? ' · '+a.by : ''}</span></div>) : <span className="hint">아직 없습니다.</span>}
           <div className="hint">새 탭에서 그 학년도에 쓰던 그대로 열리고 고칠 수도 있습니다. 관리자만 들어갈 수 있으며, 거기서 고친 것은 현재 학년도에 영향을 주지 않습니다.</div></td></tr>
