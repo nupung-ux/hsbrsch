@@ -1382,15 +1382,9 @@ ${t}`;
         }
       };
 
-      // 부서 필터: [] 는 전체 선택. 전체 선택에서 누르면 그 부서만 꺼진다.
+      // 부서 필터: 아무것도 안 고르면 전체가 보이고, 누른 부서만 골라서 본다. [전체 선택]은 모든 부서를 한 번에 고른다.
       const toggleDeptFilter = (deptName) => {
-        const all = [...departments.map(d => d.name), '미지정'];
-        setDeptFilter(prev => {
-          const cur = prev.length === 0 ? all : prev.filter(d => d !== '__none__');
-          const next = cur.includes(deptName) ? cur.filter(d => d !== deptName) : [...cur, deptName];
-          if (next.length === 0) return ['__none__'];
-          return all.every(n => next.includes(n)) ? [] : next;
-        });
+        setDeptFilter(prev => prev.includes(deptName) ? prev.filter(d => d !== deptName) : [...prev, deptName]);
       };
 
       const todaysEvents = useMemo(() => {
@@ -1678,7 +1672,7 @@ ${t}`;
           });
         });
 
-        const filterNote = deptFilter.length > 0 ? ` · 부서 필터: ${deptFilter.filter(d => d !== '__none__').join(', ') || '없음'}` : '';
+        const filterNote = deptFilter.length > 0 ? ` · 부서 필터: ${deptFilter.join(', ')}` : '';
         const title = `${year}년 ${month}월 화성바른초 월간 운영 계획`;
 
         const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title>
@@ -2239,21 +2233,20 @@ ${t}`;
 
               <div className="mt-2 flex items-center gap-1.5">
                 <span className="text-[11px] font-bold text-gray-500 shrink-0 whitespace-nowrap">부서 필터</span>
-                <div className="flex flex-nowrap gap-1 items-center overflow-x-auto min-w-0">
-                  <button type="button" onClick={() => setDeptFilter([])} title="모든 부서를 켭니다. 그다음 필요 없는 부서만 눌러서 끄세요."
-                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 whitespace-nowrap ${deptFilter.length === 0 ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}>전체 선택</button>
-                  <button type="button" onClick={() => setDeptFilter(['__none__'])} title="모든 부서를 끕니다. 그다음 볼 부서만 눌러서 켜세요."
-                    className="px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 whitespace-nowrap bg-white text-gray-600 border-gray-300 hover:bg-gray-50">전체 해제</button>
+                <div className="flex flex-nowrap gap-1 items-center overflow-x-auto min-w-0 p-0.5">
+                  {(() => { const all = [...departments.map(d => d.name), '미지정']; const allOn = deptFilter.length > 0 && all.every(n => deptFilter.includes(n)); return (
+                    <button type="button" onClick={() => setDeptFilter(allOn ? [] : all)} title="모든 부서를 한 번에 고릅니다. 그다음 필요 없는 부서만 눌러서 빼세요. 다시 누르면 모두 풀립니다."
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 whitespace-nowrap ${allOn ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}>전체 선택</button>); })()}
                   {departments.map(d => {
-                    const on = deptFilter.length === 0 || deptFilter.includes(d.name);
+                    const on = deptFilter.includes(d.name);
                     return (
                       <button key={`f-${d.name}`} type="button" onClick={() => toggleDeptFilter(d.name)}
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 whitespace-nowrap transition-opacity ${on ? '' : 'opacity-30 hover:opacity-70'}`}
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 whitespace-nowrap transition-all ${on ? 'ring-2 ring-blue-500 shadow-sm' : 'opacity-50 hover:opacity-100'}`}
                         style={{ backgroundColor: d.bg, color: d.text, borderColor: d.border || shadeColor(d.bg) }}>{d.name}</button>
                     );
                   })}
                   <button type="button" onClick={() => toggleDeptFilter('미지정')}
-                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border bg-white text-gray-500 border-gray-300 shrink-0 whitespace-nowrap transition-opacity ${deptFilter.length === 0 || deptFilter.includes('미지정') ? '' : 'opacity-30 hover:opacity-70'}`}>미지정</button>
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border bg-white text-gray-500 border-gray-300 shrink-0 whitespace-nowrap transition-all ${deptFilter.includes('미지정') ? 'ring-2 ring-blue-500 shadow-sm' : 'opacity-50 hover:opacity-100'}`}>미지정</button>
                   {deptFilter.length > 0 && <span className="ml-1 text-[11px] text-gray-500 whitespace-nowrap shrink-0">{visibleMonthEvents.length}건 표시 중</span>}
                 </div>
               </div>
@@ -2695,7 +2688,7 @@ ${t}`;
       const save = async () => {
         const text = (edit.text || '').trim(); if (!text) { showToast('전달할 내용을 적어 주세요.', 'error'); return; }
         try { const ref = edit.id ? doc(db, 'artifacts', appId, 'public', 'data', 'school_notices', edit.id) : doc(collection(db, 'artifacts', appId, 'public', 'data', 'school_notices'));
-          await setDoc(ref, { dept: edit.dept || '', text, until: edit.until || '', createdAt: edit.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() });
+          await setDoc(ref, { dept: edit.dept || '', text, link: (edit.link || '').trim(), until: edit.until || '', createdAt: edit.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() });
           setEdit(null); showToast(edit.id ? '전달사항을 고쳤습니다.' : '전달사항을 올렸습니다.');
         } catch (e) { console.error(e); showToast('저장하지 못했습니다.', 'error'); }
       };
@@ -2704,13 +2697,13 @@ ${t}`;
         <div className="bg-green-50 rounded-lg border border-green-100 p-2.5 max-h-40 md:max-h-none md:h-44 flex flex-col min-w-0">
           <h2 className="text-sm font-bold text-green-800 flex items-center mb-1 shrink-0">
             <span>📢 전달사항</span>
-            <button onClick={() => setEdit({ dept: '', text: '', until: plus7() })} className="ml-auto flex items-center justify-center w-6 h-6 rounded-full bg-green-600 hover:bg-green-700 text-white shadow-sm" title="전달사항 쓰기"><Plus size={15} /></button>
+            <button onClick={() => setEdit({ dept: '', text: '', link: '', until: plus7() })} className="ml-auto flex items-center justify-center w-6 h-6 rounded-full bg-green-600 hover:bg-green-700 text-white shadow-sm" title="전달사항 쓰기"><Plus size={15} /></button>
           </h2>
           <div className="flex-1 overflow-y-auto">
             {shown.length ? <ul className="space-y-0.5">{shown.map(n => (
               <li key={n.id} onClick={() => setEdit({ ...n })} className="text-[13px] leading-[19px] text-gray-800 flex items-start gap-1.5 cursor-pointer hover:bg-green-100 rounded px-0.5" title="누르면 고치거나 지울 수 있습니다">
                 {n.dept && <span className="shrink-0"><DeptBadge name={n.dept} map={deptMap} small /></span>}
-                <span className="whitespace-pre-wrap break-words min-w-0">{n.text}</span>
+                <span className="whitespace-pre-wrap break-words min-w-0">{n.text}{n.link && <a href={/^[a-z][a-z0-9+.-]*:\/\//i.test(n.link.trim()) || /^mailto:/i.test(n.link.trim()) ? n.link.trim() : 'https://' + n.link.trim()} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} title={'링크 열기: ' + n.link} className="ml-1 text-blue-600 hover:text-blue-800 inline-flex align-middle"><Link2 size={14} /></a>}</span>
               </li>))}</ul> : <p className="text-[13px] text-gray-500 italic">전달사항이 없습니다. + 를 눌러 쓸 수 있습니다.</p>}
           </div>
           {edit && (
@@ -2725,6 +2718,8 @@ ${t}`;
                 </div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">내용</label>
                 <textarea autoFocus rows="3" value={edit.text} onChange={e => setEdit({ ...edit, text: e.target.value })} placeholder="예: 학교평가 설문 금요일까지 부탁드립니다." className="w-full p-2 border border-gray-300 rounded text-sm mb-3 focus:ring-2 focus:ring-blue-500"></textarea>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">링크 <span className="font-normal text-gray-400">(선택)</span></label>
+                <input type="text" value={edit.link || ''} onChange={e => setEdit({ ...edit, link: e.target.value })} placeholder="예: https://docs.google.com/... (안내문, 설문, 자료 주소)" className="w-full p-2 border border-gray-300 rounded text-sm mb-3 focus:ring-2 focus:ring-blue-500" />
                 <label className="block text-xs font-semibold text-gray-700 mb-1">언제까지 보일지 <span className="font-normal text-gray-400">(비우면 지울 때까지)</span></label>
                 <input type="date" value={edit.until || ''} onChange={e => setEdit({ ...edit, until: e.target.value })} className="p-1.5 border border-gray-300 rounded text-sm" />
                 <div className="mt-4 flex items-center gap-2">
