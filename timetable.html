@@ -464,7 +464,7 @@ const yearUrl = y => { const p = new URLSearchParams(location.search); y ? p.set
 if (ARCH) document.title = `[${ARCH}학년도 보관] ${document.title}`;
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v16.0';
+const VERSION = 'v16.1';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -1286,7 +1286,6 @@ function App() {
         <button className={'pc'+(tab==='sep'?' on':'')} onClick={()=>{ if (sepFree) setTab('sep'); else setModal({ type:'sepauth' }); }} title={'개별학생 교육지원 (개별지도)'+(sepOn?' — 비밀번호가 있어야 들어갑니다':'')+'. 보결과 서로 연동'}><span className="w">{sepFree?'개별':'🔒개별'}</span><span className="w">지도</span></button>
         <button className={'pc'+(tab==='status'?' on':'')} onClick={()=>setTab('status')}>현황</button>
         {SHOW_PLAN_TAB && <button className={tab==='plan'?'on':''} onClick={()=>setTab('plan')} title="월간운영계획을 이 안에서 그대로 봅니다"><span className="w">월간</span><span className="w">계획</span></button>}
-        <button onClick={()=>setMealOpen(true)} title="이번 주 급식">급식</button>
       </div>
       <div className="spacer"/>
       <div className="pc" style={{display:'contents'}}>

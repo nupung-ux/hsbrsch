@@ -1382,10 +1382,15 @@ ${t}`;
         }
       };
 
+      // 부서 필터: [] 는 전체 선택. 전체 선택에서 누르면 그 부서만 꺼진다.
       const toggleDeptFilter = (deptName) => {
-        setDeptFilter(prev =>
-          prev.includes(deptName) ? prev.filter(d => d !== deptName) : [...prev, deptName]
-        );
+        const all = [...departments.map(d => d.name), '미지정'];
+        setDeptFilter(prev => {
+          const cur = prev.length === 0 ? all : prev.filter(d => d !== '__none__');
+          const next = cur.includes(deptName) ? cur.filter(d => d !== deptName) : [...cur, deptName];
+          if (next.length === 0) return ['__none__'];
+          return all.every(n => next.includes(n)) ? [] : next;
+        });
       };
 
       const todaysEvents = useMemo(() => {
@@ -1673,7 +1678,7 @@ ${t}`;
           });
         });
 
-        const filterNote = deptFilter.length > 0 ? ` · 부서 필터: ${deptFilter.join(', ')}` : '';
+        const filterNote = deptFilter.length > 0 ? ` · 부서 필터: ${deptFilter.filter(d => d !== '__none__').join(', ') || '없음'}` : '';
         const title = `${year}년 ${month}월 화성바른초 월간 운영 계획`;
 
         const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title>
@@ -2184,9 +2189,9 @@ ${t}`;
             </div>
           )}
 
-          <div className="w-full md:w-2/3 h-full flex flex-col md:border-r border-gray-200 bg-white">
-            <div className="p-4 md:p-6 border-b border-gray-200 shrink-0 bg-white shadow-sm z-20">
-              <div className="flex justify-between items-center mb-4">
+          <div className="flex-1 min-w-0 h-full flex flex-col bg-white">
+            <div className="px-3 py-2.5 md:px-5 md:py-3 border-b border-gray-200 shrink-0 bg-white shadow-sm z-20">
+              <div className="flex justify-between items-center mb-2">
                 <h1 className="text-lg md:text-2xl font-bold text-gray-900 flex items-center">
                   <Calendar className="mr-2 md:mr-3 text-blue-600 shrink-0" />
                   화성바른초 월간 운영 계획
@@ -2204,82 +2209,58 @@ ${t}`;
                 </div>
               </div>
               
-              <div className={`bg-blue-50 rounded-lg border border-blue-100 ${showToday ? 'p-3 md:p-4 max-h-36 md:max-h-52 overflow-y-auto' : 'px-3 py-1.5'}`}>
-                <h2 className={`text-sm font-bold text-blue-800 flex items-center ${showToday ? 'mb-2' : ''}`}>
-                  <Star size={16} className="mr-1 text-yellow-500 fill-current shrink-0" />
-                  <span className="truncate">오늘의 일정 ({todayStr})</span>
-                  {!showToday && <span className="ml-2 text-xs font-normal text-blue-600 whitespace-nowrap">{todaysEvents.length}건</span>}
-                  <button onClick={toggleTodayBox} className="ml-auto flex items-center gap-0.5 text-xs font-medium text-blue-600 hover:text-blue-800 shrink-0" title={showToday ? '오늘의 일정 접기' : '오늘의 일정 펼치기'}>
-                    {showToday ? <><ChevronUp size={14} /> 접기</> : <><ChevronDown size={14} /> 펼치기</>}
-                  </button>
-                </h2>
-                {showToday && (todaysEvents.length > 0 ? (
-                  <ul className="space-y-1">
-                    {todaysEvents.map(ev => (
-                      <li key={`imp-${ev.id}`} className={`text-sm flex items-start ${ev.isImportant ? 'font-bold text-blue-900' : 'text-gray-800'}`}>
-                        {ev.time && <span className="font-semibold mr-2 whitespace-nowrap">{ev.time}</span>}
-                        {ev.department && <span className="mr-2 shrink-0"><DeptBadge name={ev.department} map={deptMap} small /></span>}
-                        <span>{ev.isImportant && <Star size={12} className="inline mr-1 text-yellow-500 fill-current" />}{ev.activity}</span>
-                        {ev.location && <span className="text-gray-500 ml-2 text-xs font-normal">({ev.location})</span>}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-gray-500 italic">오늘 등록된 일정이 없습니다.</p>
-                ))}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-3">
+                <div className="md:col-span-5 bg-blue-50 rounded-lg border border-blue-100 p-2.5 max-h-40 md:max-h-none md:h-44 flex flex-col min-w-0">
+                  <h2 className="text-sm font-bold text-blue-800 flex items-center mb-1 shrink-0">
+                    <Star size={15} className="mr-1 text-yellow-500 fill-current shrink-0" />
+                    <span className="truncate">오늘의 일정 ({todayStr})</span>
+                    <span className="ml-2 text-xs font-normal text-blue-600 whitespace-nowrap">{todaysEvents.length}건</span>
+                  </h2>
+                  <div className="flex-1 overflow-y-auto">
+                    {todaysEvents.length > 0 ? (
+                      <ul>
+                        {todaysEvents.map(ev => (
+                          <li key={`imp-${ev.id}`} className={`text-[13px] leading-[20px] flex items-center min-w-0 ${ev.isImportant ? 'font-bold text-blue-900' : 'text-gray-800'}`} title={[ev.time, ev.activity, ev.location && '(' + ev.location + ')'].filter(Boolean).join(' ')}>
+                            {ev.time && <span className="font-semibold mr-1.5 whitespace-nowrap">{ev.time}</span>}
+                            {ev.department && <span className="mr-1.5 shrink-0"><DeptBadge name={ev.department} map={deptMap} small /></span>}
+                            <span className="truncate">{ev.isImportant && <Star size={11} className="inline mr-1 text-yellow-500 fill-current" />}{ev.activity}</span>
+                            {ev.location && <span className="text-gray-500 ml-1.5 text-xs font-normal whitespace-nowrap">({ev.location})</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-[13px] text-gray-500 italic">오늘 등록된 일정이 없습니다.</p>
+                    )}
+                  </div>
+                </div>
+                <div className="md:col-span-4 min-w-0"><NoticePanel user={user} departments={departments} deptMap={deptMap} showToast={showToast} todayStr={todayStr} /></div>
+                <div className="md:col-span-3 min-w-0"><MealPanel /></div>
               </div>
 
-              <div className="mt-3 flex items-start gap-2">
-                <span className="text-xs font-bold text-gray-500 shrink-0 pt-1.5 whitespace-nowrap">부서 필터</span>
-                <div className="flex flex-nowrap md:flex-wrap gap-1 items-center overflow-x-auto md:overflow-visible pb-1">
-                  <button
-                    type="button"
-                    onClick={() => setDeptFilter([])}
-                    className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all shrink-0 ${
-                      deptFilter.length === 0
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                        : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'
-                    }`}
-                  >
-                    모두 보기
-                  </button>
-
+              <div className="mt-2 flex items-center gap-1.5">
+                <span className="text-[11px] font-bold text-gray-500 shrink-0 whitespace-nowrap">부서 필터</span>
+                <div className="flex flex-nowrap gap-1 items-center overflow-x-auto min-w-0">
+                  <button type="button" onClick={() => setDeptFilter([])} title="모든 부서를 켭니다. 그다음 필요 없는 부서만 눌러서 끄세요."
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 whitespace-nowrap ${deptFilter.length === 0 ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}>전체 선택</button>
+                  <button type="button" onClick={() => setDeptFilter(['__none__'])} title="모든 부서를 끕니다. 그다음 볼 부서만 눌러서 켜세요."
+                    className="px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 whitespace-nowrap bg-white text-gray-600 border-gray-300 hover:bg-gray-50">전체 해제</button>
                   {departments.map(d => {
-                    const on = deptFilter.includes(d.name);
+                    const on = deptFilter.length === 0 || deptFilter.includes(d.name);
                     return (
-                      <button
-                        key={`f-${d.name}`}
-                        type="button"
-                        onClick={() => toggleDeptFilter(d.name)}
-                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all shrink-0 ${
-                          on ? 'ring-2 ring-offset-1 ring-blue-500 shadow-sm' : 'opacity-50 hover:opacity-100'
-                        }`}
-                        style={{ backgroundColor: d.bg, color: d.text, borderColor: d.border || shadeColor(d.bg) }}
-                      >
-                        {d.name}
-                      </button>
+                      <button key={`f-${d.name}`} type="button" onClick={() => toggleDeptFilter(d.name)}
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 whitespace-nowrap transition-opacity ${on ? '' : 'opacity-30 hover:opacity-70'}`}
+                        style={{ backgroundColor: d.bg, color: d.text, borderColor: d.border || shadeColor(d.bg) }}>{d.name}</button>
                     );
                   })}
-
-                  <button
-                    type="button"
-                    onClick={() => toggleDeptFilter('미지정')}
-                    className={`px-2.5 py-1 rounded-full text-xs font-semibold border bg-white text-gray-500 border-gray-300 transition-all shrink-0 ${
-                      deptFilter.includes('미지정') ? 'ring-2 ring-offset-1 ring-blue-500 shadow-sm' : 'opacity-50 hover:opacity-100'
-                    }`}
-                  >
-                    미지정
-                  </button>
-
-                  {deptFilter.length > 0 && (
-                    <span className="ml-1 text-xs text-gray-500 whitespace-nowrap">
-                      {visibleMonthEvents.length}건 표시 중
-                    </span>
-                  )}
+                  <button type="button" onClick={() => toggleDeptFilter('미지정')}
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border bg-white text-gray-500 border-gray-300 shrink-0 whitespace-nowrap transition-opacity ${deptFilter.length === 0 || deptFilter.includes('미지정') ? '' : 'opacity-30 hover:opacity-70'}`}>미지정</button>
+                  {deptFilter.length > 0 && <span className="ml-1 text-[11px] text-gray-500 whitespace-nowrap shrink-0">{visibleMonthEvents.length}건 표시 중</span>}
                 </div>
               </div>
             </div>
 
+            <div className="flex-1 min-h-0 flex">
+            <div className="w-full md:w-2/3 h-full flex flex-col md:border-r border-gray-200 bg-white">
             <div className="flex-1 overflow-auto relative">
               <div className="sticky top-0 left-0 bg-white z-10 border-b border-gray-300 shadow-sm pt-4 pb-2 px-4 md:px-6 flex justify-between items-center">
                 {isSearching ? (
@@ -2414,7 +2395,7 @@ ${t}`;
 
                     return dayEvents.map((ev, idx) => {
                       const isLastEventOfDay = idx === dayEvents.length - 1;
-                      const finalRowClass = rowBgClassBase + (isLastEventOfDay ? "border-[#7F7F7F] " : "border-gray-200 ");
+                      const finalRowClass = rowBgClassBase + (isLastEventOfDay ? "border-[#7F7F7F] " : "border-transparent ");
                       
                       return (
                         <tr key={ev.id} id={idx === 0 ? `row-${dateStr}` : undefined} className={`${finalRowClass} ${ev.isImportant ? 'font-semibold text-blue-900' : ''}`} onClick={(e) => {
@@ -2463,8 +2444,8 @@ ${t}`;
           )}
 
           <div className={`${isFormOpen ? 'flex' : 'hidden'} md:flex fixed md:static inset-y-0 right-0 w-[92%] max-w-md md:w-1/3 md:max-w-none bg-white shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.05)] z-40 flex-col h-full border-l border-gray-200`}>
-            <div className="p-4 md:p-6 border-b border-gray-200 bg-gray-50 flex justify-between items-center shrink-0">
-              <h2 className="text-lg font-bold text-gray-800 flex items-center">
+            <div className="px-4 py-2 border-b border-gray-200 bg-gray-50 flex justify-between items-center shrink-0">
+              <h2 className="text-base font-bold text-gray-800 flex items-center">
                 {isEditing ? <Edit2 className="mr-2 text-blue-600" size={20} /> : <FileText className="mr-2 text-blue-600" size={20} />}
                 {isEditing ? '일정 수정' : '새 일정 등록'}
               </h2>
@@ -2487,17 +2468,17 @@ ${t}`;
               </div>
             </div>
 
-            <div className="p-4 md:p-6 overflow-y-auto flex-1">
-              <form onSubmit={saveEvent} className="space-y-5">
-                <div className="bg-gray-50 p-4 rounded-lg border border-gray-200 space-y-4">
+            <div className="px-4 py-2.5 overflow-y-auto flex-1">
+              <form onSubmit={saveEvent} className="space-y-2">
+                <div className="bg-gray-50 px-2.5 py-2 rounded-lg border border-gray-200 space-y-1.5">
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1">날짜 <span className="text-red-500">*</span></label>
+                    <label className="block text-xs font-semibold text-gray-700 mb-0.5">날짜 <span className="text-red-500">*</span></label>
                     <div className="flex items-center space-x-2">
-                      <input type="date" name="date" value={formData.date} onChange={handleInputChange} required className="flex-1 p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                      <input type="date" name="date" value={formData.date} onChange={handleInputChange} required className="flex-1 min-w-0 px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
                       {formData.isRepeating && (
                         <>
                           <span className="text-gray-500">~</span>
-                          <input type="date" name="endDate" value={formData.endDate} onChange={handleInputChange} required className="flex-1 p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                          <input type="date" name="endDate" value={formData.endDate} onChange={handleInputChange} required className="flex-1 min-w-0 px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
                         </>
                       )}
                     </div>
@@ -2505,13 +2486,13 @@ ${t}`;
 
                   {!isEditing && (
                     <div>
-                      <label className="flex items-center space-x-2 cursor-pointer mb-2">
+                      <label className="flex items-center space-x-2 cursor-pointer">
                         <input type="checkbox" name="isRepeating" checked={formData.isRepeating} onChange={handleInputChange} className="rounded text-blue-600 focus:ring-blue-500" />
-                        <span className="text-sm font-medium text-gray-700">반복 일정 (기간을 정하고 요일을 고르세요. 요일 미선택 시 매일 반복)</span>
+                        <span className="text-xs font-medium text-gray-700">반복 일정 <span className="font-normal text-gray-400">(기간과 요일을 고르세요. 요일을 안 고르면 매일)</span></span>
                       </label>
                       
                       {formData.isRepeating && (
-                        <div className="space-y-3 mt-3 px-1">
+                        <div className="space-y-1.5 mt-1.5 px-1">
                           <label className="flex items-center space-x-2 cursor-pointer">
                             <input type="checkbox" name="excludeWeekends" checked={formData.excludeWeekends} onChange={handleInputChange} className="rounded text-red-500 focus:ring-red-500" />
                             <span className="text-sm font-medium text-red-600">주말(토, 일) 제외</span>
@@ -2523,7 +2504,7 @@ ${t}`;
                                 type="button"
                                 onClick={() => toggleRepeatDay(idx)}
                                 disabled={formData.excludeWeekends && (idx === 0 || idx === 6)}
-                                className={`w-8 h-8 rounded-full text-xs font-medium flex items-center justify-center transition-colors ${
+                                className={`w-7 h-7 rounded-full text-xs font-medium flex items-center justify-center transition-colors ${
                                   formData.excludeWeekends && (idx === 0 || idx === 6)
                                     ? 'bg-gray-100 text-gray-300 cursor-not-allowed border border-gray-200'
                                     : formData.repeatDays.includes(idx) 
@@ -2542,15 +2523,15 @@ ${t}`;
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="block text-sm font-semibold text-gray-700">부서 <span className="text-red-500">*</span></label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-gray-700">부서 <span className="text-red-500">*</span></label>
                     {formData.department && (
                       <button type="button" onClick={() => setFormData(prev => ({ ...prev, department: '' }))} className="text-xs text-gray-500 hover:text-gray-700 underline">
                         선택 해제
                       </button>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-1">
                     {departments.map(d => {
                       const selected = formData.department === d.name;
                       return (
@@ -2558,7 +2539,7 @@ ${t}`;
                           key={d.name}
                           type="button"
                           onClick={() => toggleDepartment(d.name)}
-                          className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
+                          className={`px-2 py-0.5 rounded-full text-xs font-semibold border transition-all ${
                             selected
                               ? 'ring-2 ring-offset-1 ring-blue-500 shadow-sm scale-105'
                               : 'hover:bg-gray-100'
@@ -2576,52 +2557,54 @@ ${t}`;
                 </div>
 
                 <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-1">교육활동내용 <span className="text-red-500">*</span></label>
-                  <input type="text" name="activity" value={formData.activity} onChange={handleInputChange} required placeholder="예: 1학기 학부모 총회" className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                  <label className="block text-xs font-semibold text-gray-700 mb-0.5">교육활동내용 <span className="text-red-500">*</span></label>
+                  <input type="text" name="activity" value={formData.activity} onChange={handleInputChange} required placeholder="예: 1학기 학부모 총회" className="w-full px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center"><Clock size={14} className="mr-1"/> 시간</label>
-                    <input type="text" name="time" value={formData.time} onChange={handleInputChange} placeholder="예: 14:00~16:00" className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                    <label className="block text-xs font-medium text-gray-700 mb-0.5 flex items-center"><Clock size={14} className="mr-1"/> 시간</label>
+                    <input type="text" name="time" value={formData.time} onChange={handleInputChange} placeholder="예: 14:00~16:00" className="w-full px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center"><User size={14} className="mr-1"/> 담당자</label>
-                    <input type="text" name="manager" value={formData.manager} onChange={handleInputChange} placeholder="예: 교무부장" className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                    <label className="block text-xs font-medium text-gray-700 mb-0.5 flex items-center"><User size={14} className="mr-1"/> 담당자</label>
+                    <input type="text" name="manager" value={formData.manager} onChange={handleInputChange} placeholder="예: 교무부장" className="w-full px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
                   </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-0.5 flex items-center"><MapPin size={14} className="mr-1"/> 장소</label>
+                  <input type="text" name="location" value={formData.location} onChange={handleInputChange} placeholder="예: 시청각실" className="w-full px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                </div>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center"><MapPin size={14} className="mr-1"/> 장소</label>
-                  <input type="text" name="location" value={formData.location} onChange={handleInputChange} placeholder="예: 시청각실" className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                  <label className="block text-xs font-medium text-gray-700 mb-0.5">비고</label>
+                  <textarea name="note" value={formData.note} onChange={handleInputChange} rows="2" placeholder="추가 전달사항" className="w-full px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm resize-none"></textarea>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">비고</label>
-                  <textarea name="note" value={formData.note} onChange={handleInputChange} rows="2" placeholder="추가 전달사항" className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm resize-none"></textarea>
+                  <label className="block text-xs font-medium text-gray-700 mb-0.5 flex items-center"><Link2 size={14} className="mr-1"/> 링크 <span className="ml-1 text-xs font-normal text-gray-400">(선택)</span></label>
+                  <input type="text" name="link" value={formData.link || ''} onChange={handleInputChange} placeholder="예: https://docs.google.com/... " title="링크가 있으면 일정표의 비고 오른쪽에 표시가 나오고, 누르면 새 창으로 열립니다." className="w-full px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center"><Link2 size={14} className="mr-1"/> 링크 <span className="ml-1 text-xs font-normal text-gray-400">(선택)</span></label>
-                  <input type="text" name="link" value={formData.link || ''} onChange={handleInputChange} placeholder="예: https://docs.google.com/... (안내문, 신청 폼, 자료 주소)" className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
-                  <p className="text-[11px] text-gray-400 mt-1">링크가 있으면 일정표의 비고 오른쪽에 <Link2 size={11} className="inline"/> 표시가 나오고, 누르면 새 창으로 열립니다.</p>
-                </div>
-
-                <div className="bg-yellow-50 p-3 rounded border border-yellow-200">
+                <div className="flex items-stretch gap-2 pt-1">
+                <div className="bg-yellow-50 px-2.5 py-1.5 rounded border border-yellow-200 flex items-center shrink-0">
                   <label className="flex items-center space-x-2 cursor-pointer">
                     <input type="checkbox" name="isImportant" checked={formData.isImportant} onChange={handleInputChange} className="rounded text-yellow-500 focus:ring-yellow-500 w-4 h-4" />
-                    <span className="text-sm font-bold text-yellow-800 flex items-center">
-                      <Star size={16} className="mr-1 fill-current" /> 중요 일정으로 표시
+                    <span className="text-sm font-bold text-yellow-800 flex items-center whitespace-nowrap">
+                      <Star size={15} className="mr-1 fill-current" /> 중요
                     </span>
                   </label>
                 </div>
 
-                <div className="pt-4 border-t border-gray-200">
-                  <button type="submit" className="w-full bg-[#2563EB] hover:bg-blue-700 text-white font-bold py-3 px-4 rounded shadow transition-colors flex justify-center items-center">
+                <div className="flex-1">
+                  <button type="submit" className="w-full bg-[#2563EB] hover:bg-blue-700 text-white font-bold py-2 px-4 rounded shadow transition-colors flex justify-center items-center">
                     {isEditing ? '변경사항 저장' : '일정 등록하기'}
                   </button>
                 </div>
+                </div>
               </form>
+            </div>
+          </div>
             </div>
           </div>
 
@@ -2632,6 +2615,126 @@ ${t}`;
             >
               <Plus size={20} /> 새 일정
             </button>
+          )}
+        </div>
+      );
+    }
+
+    // --- 급식 (나이스 교육정보 개방 포털) ---
+    const SCFG = window.SCHOOL_CONFIG || {};
+    const MEAL_SCHOOL = SCFG.schoolFullName || SCFG.schoolName || '';
+    const neisGet = async (svc, o) => {
+      const q = Object.entries({ Type: 'json', pIndex: 1, ...(SCFG.neisKey ? { KEY: SCFG.neisKey } : {}), ...o }).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+      const r = await fetch('https://open.neis.go.kr/hub/' + svc + '?' + q); if (!r.ok) throw new Error('나이스 응답 오류 ' + r.status);
+      const j = await r.json(); if (j.RESULT) { if (j.RESULT.CODE === 'INFO-200') return []; throw new Error(j.RESULT.MESSAGE || j.RESULT.CODE); }
+      return ((j[svc] || []).find(x => x.row) || {}).row || [];
+    };
+    const neisSchool = async () => {
+      if (SCFG.neis && SCFG.neis.office && SCFG.neis.school) return { office: SCFG.neis.office, school: SCFG.neis.school, name: MEAL_SCHOOL };
+      if (!MEAL_SCHOOL) throw new Error('config.js에 학교 이름(schoolFullName)이 없습니다.');
+      const ck = 'neisSchool_' + MEAL_SCHOOL;
+      try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && c.school) return c; } catch (e) {}
+      const rows = await neisGet('schoolInfo', { pSize: 5, SCHUL_NM: MEAL_SCHOOL });
+      if (!rows.length) throw new Error('나이스에서 「' + MEAL_SCHOOL + '」 학교를 찾지 못했습니다.');
+      const r = rows.find(x => x.SCHUL_NM === MEAL_SCHOOL) || rows[0];
+      const v = { office: r.ATPT_OFCDC_SC_CODE, school: r.SD_SCHUL_CODE, name: r.SCHUL_NM };
+      try { localStorage.setItem(ck, JSON.stringify(v)); } catch (e) {}
+      return v;
+    };
+    const mealYmd = d => '' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+    const mealDishes = t => String(t || '').split(/<br\s*\/?>/i).map(x => x.replace(/\([\d.\s,]*\)/g, '').replace(/[*#]+/g, '').trim()).filter(Boolean);
+    const mealCache = {};
+    function MealPanel() {
+      const [off, setOff] = useState(0); // 오늘에서 며칠 떨어진 날을 보는지
+      const [st, setSt] = useState({ loading: true });
+      const now = new Date(); const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + off);
+      const mon = new Date(day.getFullYear(), day.getMonth(), day.getDate() - ((day.getDay() + 6) % 7)); const fri = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 4);
+      const wk = mealYmd(mon);
+      useEffect(() => { let dead = false;
+        if (mealCache[wk]) { setSt(mealCache[wk]); return; }
+        setSt({ loading: true });
+        (async () => { try {
+          const sc = await neisSchool();
+          const rows = await neisGet('mealServiceDietInfo', { pSize: SCFG.neisKey ? 30 : 5, ATPT_OFCDC_SC_CODE: sc.office, SD_SCHUL_CODE: sc.school, MLSV_FROM_YMD: mealYmd(mon), MLSV_TO_YMD: mealYmd(fri) });
+          const by = {}; for (const r of rows) { if (by[r.MLSV_YMD] && r.MMEAL_SC_NM !== '중식') continue; by[r.MLSV_YMD] = { dishes: mealDishes(r.DDISH_NM), cal: r.CAL_INFO || '' }; }
+          const v = { by }; mealCache[wk] = v; if (!dead) setSt(v);
+        } catch (e) { console.error(e); if (!dead) setSt({ error: e.message || String(e) }); } })();
+        return () => { dead = true; }; }, [wk]);
+      const step = n => { let o = off + n; const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + o); if (d.getDay() === 6) o += n > 0 ? 2 : -1; else if (d.getDay() === 0) o += n > 0 ? 1 : -2; setOff(o); };
+      const m = st.by && st.by[mealYmd(day)];
+      return (
+        <div className="bg-orange-50 rounded-lg border border-orange-100 p-2.5 max-h-40 md:max-h-none md:h-44 flex flex-col min-w-0">
+          <h2 className="text-sm font-bold text-orange-800 flex items-center mb-1 shrink-0 gap-1">
+            <span>🍚 급식</span>
+            <span className="text-xs font-medium text-orange-700 whitespace-nowrap">{off === 0 ? '오늘' : (day.getMonth() + 1) + '/' + day.getDate() + '(' + '일월화수목금토'[day.getDay()] + ')'}</span>
+            {m && m.cal && <span className="text-[11px] font-normal text-gray-500 truncate">{m.cal}</span>}
+            <span className="ml-auto flex items-center shrink-0">
+              {off !== 0 && <button onClick={() => setOff(0)} className="text-[11px] text-orange-700 underline mr-1">오늘</button>}
+              <button onClick={() => step(-1)} className="p-0.5 hover:bg-orange-100 rounded" title="전날"><ChevronLeft size={15} /></button>
+              <button onClick={() => step(1)} className="p-0.5 hover:bg-orange-100 rounded" title="다음 날"><ChevronRight size={15} /></button>
+            </span>
+          </h2>
+          <div className="flex-1 overflow-y-auto text-[13px] leading-[19px] text-gray-800">
+            {st.loading ? <p className="text-gray-500 italic">불러오는 중…</p>
+              : st.error ? <p className="text-gray-500" title={st.error}>급식을 불러오지 못했습니다.<br /><span className="text-[11px]">{st.error}</span></p>
+              : m ? <ul>{m.dishes.map((x, i) => <li key={i}>{x}</li>)}</ul>
+              : <p className="text-gray-500 italic">급식이 없는 날입니다.</p>}
+          </div>
+        </div>
+      );
+    }
+
+    // --- 전달사항 (부서별) ---
+    function NoticePanel({ user, departments, deptMap, showToast, todayStr }) {
+      const [list, setList] = useState([]);
+      const [edit, setEdit] = useState(null); // { id?, dept, text, until }
+      useEffect(() => { if (!user) return;
+        return onSnapshot(query(collection(db, 'artifacts', appId, 'public', 'data', 'school_notices')), snap => setList(snap.docs.map(d => ({ ...d.data(), id: d.id }))), e => console.error('notice', e)); }, [user]);
+      const shown = list.filter(n => !n.until || n.until >= todayStr).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      const plus7 = () => { const d = new Date(todayStr + 'T00:00:00'); d.setDate(d.getDate() + 7); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+      const save = async () => {
+        const text = (edit.text || '').trim(); if (!text) { showToast('전달할 내용을 적어 주세요.', 'error'); return; }
+        try { const ref = edit.id ? doc(db, 'artifacts', appId, 'public', 'data', 'school_notices', edit.id) : doc(collection(db, 'artifacts', appId, 'public', 'data', 'school_notices'));
+          await setDoc(ref, { dept: edit.dept || '', text, until: edit.until || '', createdAt: edit.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() });
+          setEdit(null); showToast(edit.id ? '전달사항을 고쳤습니다.' : '전달사항을 올렸습니다.');
+        } catch (e) { console.error(e); showToast('저장하지 못했습니다.', 'error'); }
+      };
+      const remove = async () => { try { await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'school_notices', edit.id)); setEdit(null); showToast('전달사항을 지웠습니다.'); } catch (e) { console.error(e); showToast('지우지 못했습니다.', 'error'); } };
+      return (
+        <div className="bg-green-50 rounded-lg border border-green-100 p-2.5 max-h-40 md:max-h-none md:h-44 flex flex-col min-w-0">
+          <h2 className="text-sm font-bold text-green-800 flex items-center mb-1 shrink-0">
+            <span>📢 전달사항</span>
+            <button onClick={() => setEdit({ dept: '', text: '', until: plus7() })} className="ml-auto flex items-center justify-center w-6 h-6 rounded-full bg-green-600 hover:bg-green-700 text-white shadow-sm" title="전달사항 쓰기"><Plus size={15} /></button>
+          </h2>
+          <div className="flex-1 overflow-y-auto">
+            {shown.length ? <ul className="space-y-0.5">{shown.map(n => (
+              <li key={n.id} onClick={() => setEdit({ ...n })} className="text-[13px] leading-[19px] text-gray-800 flex items-start gap-1.5 cursor-pointer hover:bg-green-100 rounded px-0.5" title="누르면 고치거나 지울 수 있습니다">
+                {n.dept && <span className="shrink-0"><DeptBadge name={n.dept} map={deptMap} small /></span>}
+                <span className="whitespace-pre-wrap break-words min-w-0">{n.text}</span>
+              </li>))}</ul> : <p className="text-[13px] text-gray-500 italic">전달사항이 없습니다. + 를 눌러 쓸 수 있습니다.</p>}
+          </div>
+          {edit && (
+            <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onMouseDown={e => { if (e.target === e.currentTarget) setEdit(null); }}>
+              <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-5">
+                <h3 className="text-lg font-bold mb-3">{edit.id ? '전달사항 고치기' : '전달사항 쓰기'}</h3>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">부서</label>
+                <div className="flex flex-wrap gap-1 mb-3">
+                  {departments.map(d => { const on = edit.dept === d.name; return (
+                    <button key={d.name} type="button" onClick={() => setEdit({ ...edit, dept: on ? '' : d.name })} className={'px-2 py-0.5 rounded-full text-xs font-semibold border ' + (on ? 'ring-2 ring-offset-1 ring-blue-500' : '')}
+                      style={on ? { backgroundColor: d.bg, color: d.text, borderColor: d.border || shadeColor(d.bg) } : { backgroundColor: '#fff', color: '#6b7280', borderColor: '#d1d5db' }}>{d.name}</button>); })}
+                </div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">내용</label>
+                <textarea autoFocus rows="3" value={edit.text} onChange={e => setEdit({ ...edit, text: e.target.value })} placeholder="예: 학교평가 설문 금요일까지 부탁드립니다." className="w-full p-2 border border-gray-300 rounded text-sm mb-3 focus:ring-2 focus:ring-blue-500"></textarea>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">언제까지 보일지 <span className="font-normal text-gray-400">(비우면 지울 때까지)</span></label>
+                <input type="date" value={edit.until || ''} onChange={e => setEdit({ ...edit, until: e.target.value })} className="p-1.5 border border-gray-300 rounded text-sm" />
+                <div className="mt-4 flex items-center gap-2">
+                  {edit.id && <button onClick={remove} className="px-3 py-2 text-red-600 hover:bg-red-50 rounded text-sm">지우기</button>}
+                  <span className="flex-1"></span>
+                  <button onClick={() => setEdit(null)} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded text-sm">취소</button>
+                  <button onClick={save} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded text-sm">{edit.id ? '저장' : '올리기'}</button>
+                </div>
+              </div>
+            </div>
           )}
         </div>
       );
