@@ -464,7 +464,7 @@ const yearUrl = y => { const p = new URLSearchParams(location.search); y ? p.set
 if (ARCH) document.title = `[${ARCH}학년도 보관] ${document.title}`;
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v16.2';
+const VERSION = 'v16.3';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -925,10 +925,10 @@ function App() {
   useEffect(() => { if (roleKey) goHome(); }, [roleKey]);
   const log = (action, detail) => addDoc(cref('logs'), { at: nowIso(), by: editorName(), email: email||null, action, detail }).catch(()=>{});
   // ----- AI 도우미: 앱스스크립트 중계를 거쳐 Gemini 호출 -----
-  const aiOn = !!(ai?.enabled && (ai?.apiKey || ai?.proxyUrl));
+  const aiOn = !!(ai?.enabled && (aiHasKey(ai) || ai?.proxyUrl));
   const aiCall = async ({ system, user, json, ping, images, timeout = 60000 }) => {
-    if (ai?.apiKey) return geminiDirect(ai.apiKey, { system, user, json, images, timeout, model: ai.model || ai.modelAuto || '' }); // 설정에 넣은 API 키로 바로 호출
-    if (!ai?.proxyUrl) throw new Error('Gemini API 키가 설정되지 않았습니다.');
+    if (aiHasKey(ai)) return aiDirect(ai, { system, user, json, images, timeout }); // 설정에 넣은 API 키로 바로 호출
+    if (!ai?.proxyUrl) throw new Error('API 키가 설정되지 않았습니다.');
     const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), timeout);
     let r; try { r = await fetch(ai.proxyUrl, { method:'POST', body: JSON.stringify({ system, user, json: !!json, ping: !!ping, ...(images?.length ? { images } : {}) }), signal: ctrl.signal }); } catch (e) { throw new Error(e.name==='AbortError' ? `AI 응답이 ${Math.round(timeout/1000)}초 안에 오지 않았습니다.` : '중계 서버에 연결할 수 없습니다. 주소와 배포(액세스: 모든 사용자)를 확인해 주세요.'); } finally { clearTimeout(tm); }
     let data; try { data = await r.json(); } catch { throw new Error('중계 서버 응답을 읽을 수 없습니다. 웹 앱으로 배포됐는지, 주소가 /exec 로 끝나는지 확인해 주세요.'); }
@@ -1635,6 +1635,22 @@ async function claudeDirect(key, { system, user, json, images, model: prefer, ti
 // 키 종류에 따라 Claude 또는 Gemini로 보낸다. 저장된 모델 이름이 다른 쪽 것이면 무시하고 자동으로 고른다.
 async function gemModels(key) { return isClaudeKey(key) ? claudeModels(key) : gemModelsG(key); }
 async function geminiDirect(key, opts) { const cl = isClaudeKey(key); const o = { ...opts }; if (o.model && cl !== /^claude-/.test(o.model)) o.model = ''; return cl ? claudeDirect(key, o) : geminiDirectG(key, o); }
+// Claude 키와 Gemini 키를 따로 둔다. Claude 키가 있으면 Claude를 먼저 쓰고, 크레딧이 없거나 오류가 나면 Gemini 키로 자동으로 넘어간다.
+const aiKeys = ai => { const a = String(ai?.apiKey || '').trim(); const c = String(ai?.claudeKey || '').trim() || (isClaudeKey(a) ? a : ''); return { claude: c, gemini: isClaudeKey(a) ? '' : a }; };
+const aiHasKey = ai => { const k = aiKeys(ai); return !!(k.claude || k.gemini); };
+async function aiDirect(ai, opts) {
+  const k = aiKeys(ai); const o = { ...opts, model: ai?.model || ai?.modelAuto || '' };
+  if (!k.claude) return geminiDirectG(k.gemini, { ...o, model: /^claude-/.test(o.model) ? '' : o.model });
+  const cm = /^claude-/.test(o.model) ? o.model : '';
+  if (!k.gemini) return claudeDirect(k.claude, { ...o, model: cm });
+  // 크레딧 없음이나 키 오류로 Claude가 안 됐으면 6시간 동안은 바로 Gemini로 보낸다 (매번 기다리지 않게)
+  let off = 0; try { off = +localStorage.getItem('claudeOffUntil') || 0; } catch {}
+  if (Date.now() >= off) {
+    try { const r = await claudeDirect(k.claude, { ...o, model: cm }); try { localStorage.removeItem('claudeOffUntil'); } catch {} return r; }
+    catch (e) { console.warn('Claude 실패 → Gemini로 전환:', e.message); if (/크레딧|키가 올바르지/.test(e.message || '')) { try { localStorage.setItem('claudeOffUntil', String(Date.now() + 6 * 3600 * 1000)); } catch {} } }
+  }
+  const r = await geminiDirectG(k.gemini, { ...o, model: /^claude-/.test(o.model) ? '' : o.model }); return { ...r, fallback: true };
+}
 // ===== AI 도우미 (너펑): 월간운영계획 글 붙여넣기(index.html), 외부강의 조건 입력(LectureEditor) =====
 // AI 표시 (반짝이 모양)
 const AiMark = ({ size = 15 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{verticalAlign:'-2px',marginRight:4}} aria-label="AI"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 17l.7 1.8 1.8.7-1.8.7L19 22l-.7-1.8-1.8-.7 1.8-.7z"/><path d="M4.5 3l.5 1.3 1.3.5-1.3.5L4.5 6.6 4 5.3 2.7 4.8 4 4.3z"/></svg>;
@@ -2295,9 +2311,9 @@ function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBla
   const authRow = (kind, name) => { const a = A[kind]; return <tr><th>{name} 비밀번호</th><td>
     <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}><label style={{display:'inline-flex',gap:6,alignItems:'center',whiteSpace:'nowrap'}}><input type="checkbox" style={{width:'auto',flex:'none'}} checked={!!a.on} onChange={e=>onAuthOn && onAuthOn(kind, e.target.checked)}/> 비밀번호 사용</label>
     {a.on && <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><input type="password" value={authPw[kind]} placeholder={a.set ? '새 비밀번호 (바꿀 때만)' : '비밀번호 정하기 (4자 이상)'} onChange={e=>setAuthPw(p=>({ ...p, [kind]: e.target.value }))} style={{width:220}}/><button className="btn primary" disabled={!authPw[kind]} onClick={async()=>{ await (onAuthPw ? onAuthPw(kind, authPw[kind]) : onSepPw(authPw[kind])); setAuthPw(p=>({ ...p, [kind]:'' })); }}>{a.set?'바꾸기':'저장'}</button><span className={a.set?'hint':'warn'} style={{fontSize:13}}>{a.set ? '설정되어 있음' : '아직 없음'}</span></div>}</div></td></tr>; };
-  const [aiKey, setAiKey] = useState(ai?.apiKey || ''); const [showProxy, setShowProxy] = useState(false);
+  const [aiKey, setAiKey] = useState(aiKeys(ai).gemini); const [aiCKey, setAiCKey] = useState(aiKeys(ai).claude); const [showProxy, setShowProxy] = useState(false);
   const [aiModel, setAiModel] = useState(ai?.model || ''); const [aiAuto, setAiAuto] = useState(ai?.modelAuto || ''); const [aiList, setAiList] = useState('');
-  useEffect(()=>{ setAiKey(ai?.apiKey||''); setAiModel(ai?.model||''); setAiAuto(ai?.modelAuto||''); }, [ai?.apiKey, ai?.model, ai?.modelAuto]);
+  useEffect(()=>{ setAiKey(aiKeys(ai).gemini); setAiCKey(aiKeys(ai).claude); setAiModel(ai?.model||''); setAiAuto(ai?.modelAuto||''); }, [ai?.apiKey, ai?.claudeKey, ai?.model, ai?.modelAuto]);
   const [aiUrl, setAiUrl] = useState(ai?.proxyUrl || ''); const [aiOnF, setAiOnF] = useState(!!ai?.enabled); const [aiTest, setAiTest] = useState(''); const [showCode, setShowCode] = useState(false);
   useEffect(()=>{ setAiUrl(ai?.proxyUrl||''); setAiOnF(!!ai?.enabled); }, [ai?.proxyUrl, ai?.enabled]);
   const [sepPw, setSepPw] = useState('');
@@ -2316,7 +2332,7 @@ function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBla
     await setDoc(sref('teachers'), { list }); toast('전담 교사를 저장했습니다.'); log('settings','전담 교사 저장'); };
   const upd = (i, k, v) => setTs(a => a.map((t,j)=> j===i ? { ...t, [k]: v } : t));
   // 너펑이 읽은 설정을 화면 칸과 저장소에 함께 반영
-  const setupOn = !!(ai?.enabled && (ai?.apiKey || ai?.proxyUrl));
+  const setupOn = !!(ai?.enabled && (aiHasKey(ai) || ai?.proxyUrl));
   const applySetup = async (res, use) => {
     const { roomsText, ...rest } = y; let ny = { ...rest }; const done = [];
     let roomNames = (roomsText ?? (y.rooms||[]).map(r=>r.name).join(',')).split(/[,，]+/).map(x=>x.trim()).filter(Boolean);
@@ -2394,12 +2410,19 @@ function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBla
     {st==='ai' && <div className="card"><h3><AiMark size={17}/>너펑 (AI 도우미, Gemini)</h3>
       <p style={{margin:'0 0 10px',lineHeight:1.6}}>켜면 두 곳에 너펑이 생깁니다. <b>월간운영계획</b>의 [너펑: 글 붙여넣기] — 메신저 글을 붙여 넣으면 일정 카드로 뽑아 주고 확인 후 등록합니다. <b>외부강의</b> 편집 화면의 너펑 입력줄 — 조건을 말로 적으면 강의 정보와 반복 일정 칸을 채우고, 배치 계산과 미리보기는 지금과 똑같이 프로그램이 합니다. 저장은 항상 사람이 확인합니다. 학생 이름은 AI에 보내지 않습니다.</p>
       <table className="form"><tbody>
-        <tr><th style={{width:150}}>AI API 키</th><td><input type="password" value={aiKey} onChange={e=>setAiKey(e.target.value)} placeholder="Gemini 키(AIza…) 또는 Claude 키(sk-ant-…)를 붙여 넣으세요" autoComplete="off" style={{width:'100%',maxWidth:520}}/>{aiKey.trim() && <div className="hint">{isClaudeKey(aiKey) ? 'Claude 키로 인식했습니다. Claude로 동작합니다.' : 'Gemini 키로 동작합니다.'}</div>}</td></tr>
+        <tr><th style={{width:150}}>Claude API 키<div className="hint" style={{fontWeight:400}}>선택</div></th><td><input type="password" value={aiCKey} onChange={e=>setAiCKey(e.target.value)} placeholder="sk-ant-… 로 시작하는 키 (없으면 비워 둡니다)" autoComplete="off" style={{width:'100%',maxWidth:520}}/><div className="hint">넣으면 Claude를 먼저 씁니다. 크레딧이 떨어지거나 오류가 나면 아래 Gemini 키로 자동으로 넘어갑니다.</div></td></tr>
+        <tr><th>Gemini API 키</th><td><input type="password" value={aiKey} onChange={e=>setAiKey(e.target.value)} placeholder="AIza… 로 시작하는 키를 붙여 넣으세요" autoComplete="off" style={{width:'100%',maxWidth:520}}/></td></tr>
         <tr><th>모델 이름</th><td><input value={aiModel} onChange={e=>setAiModel(e.target.value)} placeholder="비워 두면 자동" style={{width:'100%',maxWidth:320}}/><div className="hint">보통 비워 둡니다. 비우면 이 키로 쓸 수 있는 최신 모델을 차례로 시도해 되는 것을 씁니다.{aiAuto && !aiModel.trim() ? ` 지금 쓰는 모델: ${aiAuto}` : ''}</div></td></tr>
         <tr><th>사용</th><td><label style={{display:'inline-flex',gap:6,alignItems:'center'}}><input type="checkbox" style={{width:'auto'}} checked={aiOnF} onChange={e=>setAiOnF(e.target.checked)}/> 너펑 켜기</label></td></tr>
         <tr><th></th><td className="row" style={{gap:8}}>
-          <button className="btn primary" onClick={async()=>{ const key = aiKey.trim(); if (aiOnF && !key && !aiUrl.trim()) { toast('API 키를 넣어 주세요.', true); return; } await saveAi({ apiKey: key, model: aiModel.trim(), modelAuto: aiAuto, proxyUrl: aiUrl.trim(), enabled: aiOnF }); toast('저장했습니다.'); log('AI 설정', aiOnF ? '켬' : '끔'); }}>저장</button>
-          <button className="btn" disabled={!aiKey.trim()} onClick={async()=>{ setAiTest('확인 중…'); setAiList(''); try { try { localStorage.removeItem('gemModel'); localStorage.removeItem('claudeModel'); } catch {} const key = aiKey.trim(); const list = await gemModels(key); const t0 = Date.now(); const r = await geminiDirect(key, { user: '"확인"이라고만 답하세요.', timeout: 60000, model: aiModel.trim() || list[0] }); setAiAuto(r.model); setAiTest(`연결됨 · 이번에 쓴 모델: ${r.model} (${((Date.now()-t0)/1000).toFixed(1)}초). 저장을 눌러 주세요.`); setAiList(`이 키로 쓸 수 있는 모델(시도하는 순서): ${list.slice(0,6).join(', ')}${list.length>6 ? ` 외 ${list.length-6}개` : ''}`); } catch (e) { setAiTest('오류: ' + (e.message||e)); } }}>연결 확인</button>
+          <button className="btn primary" onClick={async()=>{ const key = aiKey.trim(); const ckey = aiCKey.trim(); if (ckey && !isClaudeKey(ckey)) { toast('Claude 키는 sk-ant- 로 시작합니다. 칸을 확인해 주세요.', true); return; } if (isClaudeKey(key)) { toast('Gemini 칸에 Claude 키가 들어 있습니다. 위 칸으로 옮겨 주세요.', true); return; } if (aiOnF && !key && !ckey && !aiUrl.trim()) { toast('API 키를 넣어 주세요.', true); return; } try { localStorage.removeItem('claudeOffUntil'); } catch {} await saveAi({ apiKey: key, claudeKey: ckey, model: aiModel.trim(), modelAuto: aiAuto, proxyUrl: aiUrl.trim(), enabled: aiOnF }); toast('저장했습니다.'); log('AI 설정', aiOnF ? '켬' : '끔'); }}>저장</button>
+          <button className="btn" disabled={!aiKey.trim() && !aiCKey.trim()} onClick={async()=>{ setAiTest('확인 중…'); setAiList(''); try { localStorage.removeItem('gemModel'); localStorage.removeItem('claudeModel'); localStorage.removeItem('claudeOffUntil'); } catch {}
+            const one = async (name, key, direct, models) => { try { const list = await models(key); const t0 = Date.now(); const r = await direct(key, { user: '"확인"이라고만 답하세요.', timeout: 60000, model: list[0] }); return { ok: true, model: r.model, msg: `${name} 연결됨 (${r.model}, ${((Date.now()-t0)/1000).toFixed(1)}초)` }; } catch (e) { return { ok: false, msg: `${name} 오류: ${e.message||e}` }; } };
+            const out = []; let cOk = null;
+            if (aiCKey.trim()) { const r = await one('Claude', aiCKey.trim(), claudeDirect, claudeModels); out.push(r); cOk = r.ok; if (r.ok) setAiAuto(r.model); }
+            if (aiKey.trim()) { const r = await one('Gemini', aiKey.trim(), geminiDirectG, gemModelsG); out.push(r); if (r.ok && !cOk) setAiAuto(r.model); }
+            const anyOk = out.some(r => r.ok); setAiTest((anyOk ? '연결됨 · ' : '오류: ') + out.map(r => r.msg).join(' / ') + (anyOk ? '. 저장을 눌러 주세요.' : ''));
+            if (aiCKey.trim() && aiKey.trim()) setAiList(cOk ? '평소에는 Claude를 쓰고, Claude가 안 될 때만 Gemini로 넘어갑니다.' : 'Claude가 지금 안 되므로 Gemini로 동작합니다.'); }}>연결 확인</button>
           <span className={aiTest.startsWith('연결됨') ? 'hint' : 'warn'} style={{alignSelf:'center'}}>{aiTest}</span></td></tr>
         {aiList && <tr><th></th><td className="hint">{aiList}</td></tr>}
       </tbody></table>
@@ -2412,9 +2435,9 @@ function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBla
       <h3 style={{marginTop:18}}>Claude 키를 쓰는 경우</h3>
       <ol style={{margin:'0 0 10px',paddingLeft:22,lineHeight:1.8}}>
         <li><code>platform.claude.com</code>(Claude 콘솔)에 들어가 API 키를 만듭니다. 키는 <code>sk-ant-</code>로 시작합니다.</li>
-        <li>위 칸에 붙여 넣고 [연결 확인] → "연결됨"이 나오면 [저장]. 키 종류는 자동으로 알아봅니다.</li>
+        <li>위 「Claude API 키」 칸에 붙여 넣고 [연결 확인] → "연결됨"이 나오면 [저장].</li>
       </ol>
-      <div className="hint" style={{lineHeight:1.6}}>• Claude API는 무료 구간이 없어 크레딧이 있어야 동작합니다. 크레딧이 떨어지면 너펑이 멈추니, 그때는 이 칸의 키를 Gemini 키로 바꿔 넣으면 됩니다.<br/>• 이 키도 프로그램 주소를 아는 사람이 꺼내 볼 수 있습니다. 카드가 연결된 계정의 키는 넣지 마세요.</div>
+      <div className="hint" style={{lineHeight:1.6}}>• Claude API는 무료 구간이 없어 크레딧이 있어야 동작합니다. Gemini 키도 함께 넣어 두면, 크레딧이 떨어졌을 때 따로 손대지 않아도 Gemini로 넘어갑니다.<br/>• 이 키도 프로그램 주소를 아는 사람이 꺼내 볼 수 있습니다. 카드가 연결된 계정의 키는 넣지 마세요.</div>
       <p style={{margin:'14px 0 0'}}><a href="#" onClick={e=>{ e.preventDefault(); setShowProxy(v=>!v); }}>{showProxy ? '▾' : '▸'} 고급: 키를 숨기는 중계 방식(앱스스크립트)</a></p>
       {showProxy && <div style={{marginTop:8,paddingLeft:10,borderLeft:'3px solid var(--line)'}}>
       <p className="hint" style={{margin:'0 0 8px'}}>위에 API 키를 넣었으면 이 방식은 필요 없습니다. 키를 프로그램에 저장하고 싶지 않을 때만 쓰며, 위 키 칸은 비워 둡니다.</p>

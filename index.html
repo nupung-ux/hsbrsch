@@ -402,6 +402,22 @@
     // 키 종류에 따라 Claude 또는 Gemini로 보낸다. 저장된 모델 이름이 다른 쪽 것이면 무시하고 자동으로 고른다.
     async function gemModels(key) { return isClaudeKey(key) ? claudeModels(key) : gemModelsG(key); }
     async function geminiDirect(key, opts) { const cl = isClaudeKey(key); const o = { ...opts }; if (o.model && cl !== /^claude-/.test(o.model)) o.model = ''; return cl ? claudeDirect(key, o) : geminiDirectG(key, o); }
+    // Claude 키와 Gemini 키를 따로 둔다. Claude 키가 있으면 Claude를 먼저 쓰고, 크레딧이 없거나 오류가 나면 Gemini 키로 자동으로 넘어간다.
+    const aiKeys = ai => { const a = String(ai?.apiKey || '').trim(); const c = String(ai?.claudeKey || '').trim() || (isClaudeKey(a) ? a : ''); return { claude: c, gemini: isClaudeKey(a) ? '' : a }; };
+    const aiHasKey = ai => { const k = aiKeys(ai); return !!(k.claude || k.gemini); };
+    async function aiDirect(ai, opts) {
+      const k = aiKeys(ai); const o = { ...opts, model: ai?.model || ai?.modelAuto || '' };
+      if (!k.claude) return geminiDirectG(k.gemini, { ...o, model: /^claude-/.test(o.model) ? '' : o.model });
+      const cm = /^claude-/.test(o.model) ? o.model : '';
+      if (!k.gemini) return claudeDirect(k.claude, { ...o, model: cm });
+      // 크레딧 없음이나 키 오류로 Claude가 안 됐으면 6시간 동안은 바로 Gemini로 보낸다 (매번 기다리지 않게)
+      let off = 0; try { off = +localStorage.getItem('claudeOffUntil') || 0; } catch {}
+      if (Date.now() >= off) {
+        try { const r = await claudeDirect(k.claude, { ...o, model: cm }); try { localStorage.removeItem('claudeOffUntil'); } catch {} return r; }
+        catch (e) { console.warn('Claude 실패 → Gemini로 전환:', e.message); if (/크레딧|키가 올바르지/.test(e.message || '')) { try { localStorage.setItem('claudeOffUntil', String(Date.now() + 6 * 3600 * 1000)); } catch {} } }
+      }
+      const r = await geminiDirectG(k.gemini, { ...o, model: /^claude-/.test(o.model) ? '' : o.model }); return { ...r, fallback: true };
+    }
     // ===== 너펑(AI): 메신저 글 → 일정 =====
     // AI는 글에서 날짜·시간·내용·장소를 뽑기만 하고, 사람이 카드에서 고친 뒤 [등록]을 눌러야 저장된다.
     const AI_CAL_SYSTEM = `당신은 초등학교 월간 운영 계획 도우미 "너펑"입니다. 교직원 메신저 글을 읽고 일정표에 넣을 일정을 뽑아 JSON 한 개만 출력합니다 (설명 문장 금지).
@@ -706,9 +722,9 @@ ${t}`;
         const un = onSnapshot(ref, (snap) => setAiCfg(snap.exists() ? snap.data() : null), () => setAiCfg(null));
         return () => un();
       }, [user]);
-      const aiOn = !!(aiCfg && aiCfg.enabled && (aiCfg.apiKey || aiCfg.proxyUrl));
+      const aiOn = !!(aiCfg && aiCfg.enabled && (aiHasKey(aiCfg) || aiCfg.proxyUrl));
       const aiCall = async ({ system, user: u, json }) => {
-        if (aiCfg.apiKey) return geminiDirect(aiCfg.apiKey, { system, user: u, json, timeout: 90000, model: aiCfg.model || aiCfg.modelAuto || '' });
+        if (aiHasKey(aiCfg)) return aiDirect(aiCfg, { system, user: u, json, timeout: 90000 });
         const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 45000);
         let r; try { r = await fetch(aiCfg.proxyUrl, { method: 'POST', body: JSON.stringify({ system, user: u, json: !!json }), signal: ctrl.signal }); }
         catch (e) { throw new Error(e.name === 'AbortError' ? 'AI 응답이 45초 안에 오지 않았습니다.' : '중계 서버에 연결할 수 없습니다.'); } finally { clearTimeout(tm); }
