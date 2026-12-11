@@ -320,7 +320,7 @@
     const cells = cellsOf(row);
     const li = cells.findIndex(c => c === x._label || c.contains(x._label));
     if (li < 0) { x._why = "주차 칸이 줄 안에서 몇 번째인지 찾지 못했습니다."; return null; }
-    if (cells.length < li + 1 + 5 * PER_DAY) return splitCell(x, row); // 이 줄에는 시간표 칸이 없음 → 옆 표에서 찾음
+    if (cells.length < li + 1 + 5 * PER_DAY) { x._why = "이 나이스 화면(주차를 골라 한 주씩 보는 경기 화면)은 아직 지원하지 않습니다. 화면 구조를 확인한 뒤 다음 버전에서 지원합니다."; return null; } // 경기 화면 구조 확인 전까지 입력하지 않음
     const offset = weekdayOf(x.date) * PER_DAY + x.period - 1;
     if (x.period < 1 || x.period > PER_DAY) { x._why = `${x.period}교시는 범위(1~${PER_DAY}) 밖입니다.`; return null; }
     // 휴업일처럼 칸이 합쳐진 줄은 칸 수가 줄어듦 → 칸이 다 있는 다른 주 줄에서 그 열의 가로 위치를 얻어 맞춤
