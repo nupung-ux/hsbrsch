@@ -8,3 +8,5 @@ chrome.storage.local.get(["neisTransfer"]).then(({ neisTransfer: p }) => {
   el.className = "box ok";
   el.textContent = `받은 자료: ${p.grade}학년 ${p.classNumber}반 · ${p.startDate} ~ ${p.endDate} · ${p.lessons.length}칸 (${Math.ceil(left / 60000)}분 동안 사용 가능)`;
 });
+
+document.getElementById("upload").onclick = () => { chrome.tabs.create({ url: chrome.runtime.getURL("upload.html") }); window.close(); };

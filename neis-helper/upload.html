@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>연간시간표 파일로 나이스에 넣기</title>
+<style>
+body{margin:0;background:#f4f7fb;font:14px/1.6 "Malgun Gothic",Arial,sans-serif;color:#1f3550}
+main{max-width:760px;margin:28px auto;padding:0 18px}
+h1{font-size:20px;margin:0 0 4px;color:#1769dc}
+.sub{color:#5b7088;margin:0 0 18px}
+section{background:#fff;border:1px solid #dbe4ef;border-radius:12px;padding:16px 18px;margin-bottom:14px}
+h2{font-size:15px;margin:0 0 10px}
+.drop{border:2px dashed #9fb7d6;border-radius:10px;padding:26px;text-align:center;color:#4a6585;cursor:pointer;background:#f8fbff}
+.drop.over{background:#e7f0fc;border-color:#1769dc}
+button{padding:9px 16px;border:0;border-radius:8px;background:#1769dc;color:#fff;font-weight:700;font-size:14px;cursor:pointer}
+button[disabled]{opacity:.45;cursor:default}
+.sec{background:#eaf2fb;color:#1d548d}
+label.r{display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer}
+table{border-collapse:collapse;width:100%}
+td{padding:5px 6px;border-bottom:1px solid #eef2f7;vertical-align:middle}
+.sw{display:inline-block;width:34px;height:22px;border-radius:5px;border:1px solid #c9d3df;text-align:center;font-weight:700;line-height:22px}
+input[type=text]{padding:6px 8px;border:1px solid #b8c7d9;border-radius:6px;width:170px;font-size:14px}
+.hint{font-size:12.5px;color:#5b7088}
+.warn{color:#a21f36}
+.ok{background:#e8f5ec;border-color:#b6dcc2}
+ol{margin:6px 0 0;padding-left:20px}
+</style></head>
+<body><main>
+<h1>연간시간표 파일로 나이스에 넣기</h1>
+<p class="sub">스쿨마스터 연간시간표(hwpx)를 바로 읽어 나이스 시간표 입력 도우미로 넘깁니다. 파일은 이 컴퓨터 안에서만 읽고 어디에도 보내지 않습니다.</p>
+
+<section>
+ <h2>1. 연간시간표 파일 고르기</h2>
+ <div class="drop" id="drop">여기를 누르거나 hwpx 파일을 끌어다 놓으세요<br><span class="hint">전담 수업 칸에 배경색을 칠해 둔 파일이어야 전담을 구별합니다. 여러 반 파일을 한꺼번에 골라도 됩니다.</span></div>
+ <input type="file" id="file" accept=".hwpx,.hwp,.pdf" multiple hidden>
+ <p id="fileMsg" class="hint"></p>
+</section>
+
+<section id="sPick" hidden>
+ <h2>2. 반과 학기 고르기</h2>
+ <div id="tables"></div>
+</section>
+
+<section id="sColor" hidden>
+ <h2>3. 배경색 칸의 전담 선생님</h2>
+ <p class="hint" style="margin-top:0">색칠된 칸을 색과 과목별로 모았습니다. 전담 선생님 이름을 적어 주세요. 나이스 메뉴 「과목(이름)」의 이름과 같아야 합니다. 비워 두면 담임 수업으로 넣습니다. 적은 이름은 기억해 두었다가 다음에 자동으로 채웁니다.</p>
+ <table id="colors"></table>
+</section>
+
+<section id="sCode" hidden>
+ <h2>과목 글자 확인</h2>
+ <p class="hint" style="margin-top:0">무슨 과목인지 알 수 없는 글자가 있습니다. 나이스 메뉴에 나오는 과목 이름을 적어 주세요. (예: 학교자율시간) 비워 두면 나이스에서 입력할 때 메뉴를 골라 달라고 한 번 묻습니다.</p>
+ <table id="codes"></table>
+</section>
+
+<section id="sRange" hidden>
+ <h2>4. 넣을 기간</h2>
+ <label class="r"><input type="radio" name="range" value="all" checked> <span>학기 전체 <span class="hint" id="rAll"></span></span></label>
+ <label class="r"><input type="radio" name="range" value="now"> <span>이번 주부터 학기 끝까지 <span class="hint" id="rNow"></span></span></label>
+ <p id="summary" style="margin:10px 0 12px"></p>
+ <button id="send">나이스 도우미로 보내기</button>
+ <p id="sendMsg" class="warn"></p>
+</section>
+
+<section id="sDone" class="ok" hidden>
+ <h2>보냈습니다. 이제 나이스에서 이어서 합니다.</h2>
+ <ol>
+  <li>나이스 → <b>학기별 시간표 관리</b> → 학년도, 학기, 학년, 반 고르고 <b>조회</b></li>
+  <li>오른쪽 아래 파란 <b>시간표 입력 도우미</b> 단추 → 반과 칸 수가 맞는지 확인</li>
+  <li>처음이면 <b>입력 시작</b>, 이미 넣은 적이 있으면 <b>나이스 검증</b> → 목록 확인 → <b>고치기</b> (달라진 칸만 바꿉니다)</li>
+ </ol>
+ <p class="hint">보낸 자료는 2시간 동안 쓸 수 있습니다. 나이스가 이미 열려 있었다면 도우미 패널에 새 자료가 저절로 들어갑니다.</p>
+ <button class="sec" id="again">다른 반 보내기</button>
+</section>
+</main>
+<script src="jszip.min.js"></script>
+<script src="hwpx.js"></script>
+<script src="upload.js"></script>
+</body></html>

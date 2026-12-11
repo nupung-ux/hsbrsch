@@ -527,8 +527,9 @@
       }
       let inner = want.filter(e => !want.some(o => o !== e && e.contains(o)));
       if (num && homeroomInput.value) { const mine = inner.filter(e => menuKey(menuText(e)).endsWith(`(${menuKey(homeroomInput.value)})`)); if (mine.length) inner = mine; } // 담임 수업이면 담임 이름 메뉴 먼저
-      const names = [...new Set(inner.map(e => menuText(e).trim()))];
-      if (names.length === 1) choices = [inner[0]];
+      let names = [...new Set(inner.map(e => menuText(e).trim()))];
+      if (!names.length) names = [...new Set(pool.filter(e => !pool.some(o => o !== e && e.contains(o))).map(e => menuText(e).trim()))].sort(); // 비슷한 과목도 없으면 과목 메뉴 전체에서 고르게 함
+      if (names.length === 1 && inner.length) choices = [inner[0]];
       else if (names.length > 1) {
         escape(cell.ownerDocument); await sleep(200);
         const picked = await askMenu(x, names);           // 패널에서 고르기
