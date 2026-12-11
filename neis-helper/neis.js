@@ -6,7 +6,7 @@
 //  - 경기 나이스처럼 [주차·비고] 표와 [시간표 칸] 표가 나뉜 화면: 같은 높이의 다른 표에서 요일 머리글 아래 칸을 찾음(1.2.2)
 //  - 프로그램에서 휴업·행사로 표시한 칸은 '나이스에만 있는 칸'으로 보지 않음(지우지 않음)
 // 시간표 프로그램 나이스 시간표 입력 도우미 v1.0.10
-// 1.0.33: 시간표 프로그램가 "과목(반 번호)"로 보내면 담임 이름으로 넣음 — 패널에 담임 이름 칸(비우면 나이스 메뉴에서 가장 많이 나오는 교사 이름을 자동으로 씀)
+// 1.0.33: 시간표 프로그램이 "과목(반 번호)"로 보내면 담임 이름으로 넣음 — 패널에 담임 이름 칸(비우면 나이스 메뉴에서 가장 많이 나오는 교사 이름을 자동으로 씀)
 // 1.0.32: 같은 과목에 교사 메뉴가 여럿인데 시간표 프로그램 이름이 안 맞으면(예: 영어(1)) 패널에서 골라 달라고 묻고, 고른 것을 기억
 // 1.0.31: 메뉴 이름이 정확히 안 맞을 때(예: "사회(1)") 같은 과목 메뉴가 하나뿐이면 그것으로 입력, 여러 개면 멈추고 알림
 // 1.0.30: 패널을 평소엔 숨김 — 학기별 시간표 관리 화면에서만 오른쪽 아래 작은 버튼으로 보이고 눌러야 펼쳐짐(– 로 접기)
@@ -388,7 +388,7 @@
   }
 
   const nameOf = x => `${x.date.slice(5).replace("-", "/")}(${DAY_NAMES[weekdayOf(x.date)]}) ${x.period}교시`;
-  // ── 담임 이름: 시간표 프로그램가 "사회(1)"처럼 반 번호를 보내면 1반 담임 이름으로 바꿔 넣음 ──
+  // ── 담임 이름: 시간표 프로그램이 "사회(1)"처럼 반 번호를 보내면 1반 담임 이름으로 바꿔 넣음 ──
   const classKey = () => `${payload?.grade}-${payload?.classNumber}`;
   async function loadHomeroom() {
     try { const v = await chrome.storage.local.get("neisHomeroom"); homeroomInput.value = v?.neisHomeroom?.[classKey()] || ""; } catch {}
@@ -430,7 +430,7 @@
     return new Promise((resolve, reject) => {
       const box = document.createElement("div");
       box.style.cssText = "margin-top:9px;padding:10px;border:2px solid #e3a008;border-radius:9px;background:#fff8e6";
-      box.innerHTML = `<b>어느 메뉴로 넣을까요?</b><div style="font-size:13px;margin:4px 0">${nameOf(x)} · 시간표 프로그램가 보낸 이름: <b>${x.menuLabel}</b></div>`;
+      box.innerHTML = `<b>어느 메뉴로 넣을까요?</b><div style="font-size:13px;margin:4px 0">${nameOf(x)} · 시간표 프로그램이 보낸 이름: <b>${x.menuLabel}</b></div>`;
       const keep = document.createElement("label");
       keep.style.cssText = "display:block;font-size:13px;margin-top:6px";
       keep.innerHTML = `<input type="checkbox" checked> 같은 이름(${x.menuLabel})은 계속 이 메뉴로`;
@@ -549,8 +549,9 @@
       const hr = await homeroomFor(exclude);
       if (hr) label = `${num[1]}(${hr})`;
     }
-    let choices = await findMenu(label, exclude);
-    // 메뉴 이름이 안 맞으면(예: 시간표 프로그램가 "사회(1)"처럼 보냄): 같은 과목 메뉴가 하나면 그것, 여럿이면 물어봄
+    const spec = !num && /\(전담\)$/.test(norm(x.menuLabel)); // 전담 이름 없이 "과목(전담)"으로 온 칸
+    let choices = spec && !menuMap[key] ? null : await findMenu(label, exclude);
+    // 메뉴 이름이 안 맞으면(예: 시간표 프로그램이 "사회(1)"처럼 보냄): 같은 과목 메뉴가 하나면 그것, 여럿이면 물어봄
     if (!choices) {
       const subj = menuSubject(x) || menuKey(x.subject);
       const pool = queryAll(MENU_SEL).filter(e => visible(e) && !exclude.has(e) && !(exclude.grid && exclude.grid.contains(e)) && /^[^()]+\([^()]+\)$/.test(menuKey(menuText(e))));
@@ -560,6 +561,12 @@
       }
       let inner = want.filter(e => !want.some(o => o !== e && e.contains(o)));
       if (num && homeroomInput.value) { const mine = inner.filter(e => menuKey(menuText(e)).endsWith(`(${menuKey(homeroomInput.value)})`)); if (mine.length) inner = mine; } // 담임 수업이면 담임 이름 메뉴 먼저
+      if (!num) { // 전담 수업: 담임이 아닌 선생님 메뉴 중에서 (한 명이면 자동, 여럿이면 물어봄)
+        const hr = homeroomInput.value || await homeroomFor(exclude);
+        const others = hr ? inner.filter(e => !menuKey(menuText(e)).endsWith(`(${menuKey(hr)})`)) : inner;
+        if (spec && !others.length) { escape(cell.ownerDocument); throw Error(`${nameOf(x)}: 나이스 메뉴에 ${menuSubject(x) || x.subject} 전담 선생님이 없습니다(담임 ${hr || "?"} 메뉴만 있음). 나이스의 교과 담당 교사 설정을 확인해 주세요.`); }
+        if (others.length) inner = others;
+      }
       let names = [...new Set(inner.map(e => menuText(e).trim()))];
       if (!names.length) names = [...new Set(pool.filter(e => !pool.some(o => o !== e && e.contains(o))).map(e => menuText(e).trim()))].sort(); // 비슷한 과목도 없으면 과목 메뉴 전체에서 고르게 함
       if (names.length === 1 && inner.length) choices = [inner[0]];
@@ -572,7 +579,7 @@
         choices = await findMenu(picked, exclude);
       }
     }
-    if (!choices) { escape(cell.ownerDocument); throw Error(`'${x.menuLabel}' 메뉴가 나이스에 없습니다. 시간표 프로그램가 보낸 과목·교사 이름을 확인해 주세요. (메뉴가 아예 안 떴다면 알려 주세요)`); }
+    if (!choices) { escape(cell.ownerDocument); throw Error(`'${x.menuLabel}' 메뉴가 나이스에 없습니다. 시간표 프로그램이 보낸 과목·교사 이름을 확인해 주세요. (메뉴가 아예 안 떴다면 알려 주세요)`); }
     if (choices.length !== 1) { escape(cell.ownerDocument); throw Error(`${x.menuLabel} 메뉴가 ${choices.length}개입니다.`); }
     choices[0].scrollIntoView({ block: "nearest" });
     await sleep(60);
@@ -667,7 +674,7 @@
     return missing;
   }
   async function run() {
-    if (!(await load())) return; // 시작할 때마다 시간표 프로그램가 보낸 최신 자료로
+    if (!(await load())) return; // 시작할 때마다 시간표 프로그램이 보낸 최신 자료로
     if (!payload?.lessons?.length) return;
     halt = false; start.hidden = true; stop.hidden = false; stop.disabled = false;
     try {

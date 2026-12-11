@@ -68,7 +68,7 @@ function select(i) {
   for (const k of keys) {
     const [bg, t] = k.split('|');
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td style="width:60px"><span class="sw" style="background:${bg};color:${textOn(bg)}">${t}</span></td><td style="width:150px">${subjOf(t)} · ${groups[k]}칸</td><td><input type="text" placeholder="전담 이름 (비우면 담임)"></td>`;
+    tr.innerHTML = `<td style="width:60px"><span class="sw" style="background:${bg};color:${textOn(bg)}">${t}</span></td><td style="width:150px">${subjOf(t)} · ${groups[k]}칸</td><td><input type="text" placeholder="비우면 자동 (담임 아닌 선생님)"></td>`;
     const inp = tr.querySelector('input'); inp.value = names[k] || '';
     inp.oninput = () => { names[k] = inp.value.replace(/선생님|교사|\s/g, ''); if (!names[k]) delete names[k]; chrome.storage.local.set({ hwpxTeachers: names }); summary(); };
     tb.append(tr);
@@ -105,8 +105,9 @@ function build() {
     const code = String(c.t || '').trim(); if (!code) continue;
     const subject = subjOf(code);
     const who = isColor(c.bg) ? (names[`${c.bg.toUpperCase()}|${code}`] || '') : '';
-    if (who) spec++;
-    lessons.push({ date, period: p, subject, short: code.charAt(0), menuLabel: `${subject}(${who || no})` });
+    const isSpec = isColor(c.bg);
+    if (isSpec) spec++;
+    lessons.push({ date, period: p, subject, short: code.charAt(0), menuLabel: `${subject}(${who || (isSpec ? '전담' : no)})` });
   }
   lessons.sort((a, b) => a.date.localeCompare(b.date) || a.period - b.period);
   return { lessons, keep, from, to, spec, st, en };
