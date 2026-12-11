@@ -3,6 +3,7 @@
 //  - 학교 통합 시간 관리 프로그램(timetable.html)에서 보낸 자료를 받음
 //  - 같은 과목인데 교사만 바뀐 칸(담임 체육 → 전담 체육)도 알아채도록, 이 PC에서 넣은 메뉴를 기록해 두고 비교
 //  - 과목 이름이 나이스 메뉴와 조금 달라도(자율 → 자율·자치활동) 앞 글자로 찾아 하나면 그것으로, 여럿이면 물어봄
+//  - 경기 나이스처럼 [주차·비고] 표와 [시간표 칸] 표가 나뉜 화면: 같은 높이의 다른 표에서 요일 머리글 아래 칸을 찾음(1.2.2)
 //  - 프로그램에서 휴업·행사로 표시한 칸은 '나이스에만 있는 칸'으로 보지 않음(지우지 않음)
 // 시간표 프로그램 나이스 시간표 입력 도우미 v1.0.10
 // 1.0.33: 시간표 프로그램가 "과목(반 번호)"로 보내면 담임 이름으로 넣음 — 패널에 담임 이름 칸(비우면 나이스 메뉴에서 가장 많이 나오는 교사 이름을 자동으로 씀)
@@ -12,8 +13,8 @@
 // 1.0.29: 한 번만 훑고 저장 (칸마다 넣자마자 확인하므로 끝난 뒤 전체 재확인·두 번째 훑기 없앰)
 // 1.0.28: 시간표 프로그램에서 새 자료를 보내면 패널이 저절로 바뀜, 입력·검증 시작 때마다 최신 자료를 다시 읽음
 // 1.0.27: 나이스에만 있는 칸을 "수업삭제"(정확히 이 메뉴만)로 지우기, 방학·휴업·빨간 글씨 칸 보호, 같은 줄 칸이 밀리면 멈춤
-// 1.0.26: 입력 시작에서도 다른 과목이 든 칸을 플래너 과목으로 바꿈(체크로 끄기 가능)
-// 1.0.25: 검증·고치기 — 플래너와 다른 칸·빈칸·나이스에만 있는 칸을 보여 주고, 확인 후 "틀린 칸 고치기"로 덮어씀(나이스에만 있는 칸은 알려만 줌)
+// 1.0.26: 입력 시작에서도 다른 과목이 든 칸을 시간표 과목으로 바꿈(체크로 끄기 가능)
+// 1.0.25: 검증·고치기 — 시간표와 다른 칸·빈칸·나이스에만 있는 칸을 보여 주고, 확인 후 "틀린 칸 고치기"로 덮어씀(나이스에만 있는 칸은 알려만 줌)
 // 1.0.24: 진단에 저장 버튼·확인 창 정보 추가
 // 1.0.23: 나이스 팝업 뒤에 깔린 원래 화면의 같은 시간표를 잘못 읽던 문제 수정(맨 앞 창의 표·버튼만 사용)
 // 1.0.22: 휴업일로 칸이 합쳐진 주에서 넓은 합쳐진 칸을 월요일 칸으로 잘못 집던 문제 수정, 저장 뒤 실제 저장됐는지("수정됨" 표시 사라짐) 확인
@@ -103,7 +104,7 @@
   // ── 패널 ──
   const panel = document.createElement("section");
   panel.id = PANEL_ID;
-  panel.innerHTML = `<style>#${PANEL_ID}{position:fixed;right:18px;bottom:18px;z-index:2147483647;width:330px;padding:16px;border:2px solid #1769dc;border-radius:14px;background:#fff;color:#1f3550;box-shadow:0 16px 50px #102a4c55;font:14px/1.5 Arial,sans-serif}#${PANEL_ID} h2{font-size:17px;margin:0 0 7px}#${PANEL_ID} p{margin:5px 0}#${PANEL_ID} button{width:100%;margin-top:9px;padding:10px;border:0;border-radius:8px;background:#1769dc;color:#fff;font-weight:700}#${PANEL_ID} button[disabled]{opacity:.5}.spn-stop{background:#a73848!important}.spn-secondary{background:#eaf2fb!important;color:#1d548d!important}#${PANEL_ID} small{display:block;margin-top:8px;padding:8px;border-radius:7px;background:#f1f5f9}</style><button class="spn-fold" title="접기" style="position:absolute;right:10px;top:8px;width:auto!important;margin:0!important;padding:2px 9px!important;background:#eaf2fb!important;color:#1d548d!important;font-size:16px">–</button><h2>나이스 시간표 입력 <span style="font-size:12px;color:#5b7088">v${(()=>{try{return chrome.runtime.getManifest().version}catch{return "?"}})()}</span></h2><p class="spn-target">전달 자료 확인 중</p><p class="spn-status">‘학기별 시간표 관리’를 열어 주세요.</p><button class="spn-reload spn-secondary">새 반·기간 설정 불러오기</button><button class="spn-reset spn-secondary">나이스 검증 (플래너와 비교)</button><button class="spn-fix spn-stop" hidden>틀린 칸 고치기</button><label style="display:block;margin-top:9px;font-size:13px">담임 이름 <input class="spn-homeroom" placeholder="비우면 나이스 메뉴에서 자동으로 찾음" style="width:190px;padding:4px 6px;border:1px solid #b8c7d9;border-radius:6px"></label><div class="spn-homeroom-note" style="font-size:12px;color:#5b7088"></div><label style="display:block;margin-top:9px;font-size:13px"><input type="checkbox" class="spn-overwrite" checked> 다른 과목이 든 칸은 플래너 과목으로 바꾸기</label><label style="display:block;margin-top:4px;font-size:13px"><input type="checkbox" class="spn-autosave" checked> 다 넣으면 위쪽 ‘저장’까지 누르기</label><button class="spn-start" disabled>입력 시작</button><button class="spn-diag spn-secondary">진단 복사 (멈췄을 때 눌러서 Claude에게 붙여넣기)</button><button class="spn-stop" hidden>중지</button><small>학년도·학기·학년·반을 조회한 뒤 시작하세요. 늘 첫 칸부터 실제 나이스 칸을 보고, 빈칸은 채우고 다른 과목은 (체크 시) 플래너 과목으로 바꿉니다. 휴업일처럼 합쳐진 칸에서는 멈춥니다.</small>`;
+  panel.innerHTML = `<style>#${PANEL_ID}{position:fixed;right:18px;bottom:18px;z-index:2147483647;width:330px;padding:16px;border:2px solid #1769dc;border-radius:14px;background:#fff;color:#1f3550;box-shadow:0 16px 50px #102a4c55;font:14px/1.5 Arial,sans-serif}#${PANEL_ID} h2{font-size:17px;margin:0 0 7px}#${PANEL_ID} p{margin:5px 0}#${PANEL_ID} button{width:100%;margin-top:9px;padding:10px;border:0;border-radius:8px;background:#1769dc;color:#fff;font-weight:700}#${PANEL_ID} button[disabled]{opacity:.5}.spn-stop{background:#a73848!important}.spn-secondary{background:#eaf2fb!important;color:#1d548d!important}#${PANEL_ID} small{display:block;margin-top:8px;padding:8px;border-radius:7px;background:#f1f5f9}</style><button class="spn-fold" title="접기" style="position:absolute;right:10px;top:8px;width:auto!important;margin:0!important;padding:2px 9px!important;background:#eaf2fb!important;color:#1d548d!important;font-size:16px">–</button><h2>나이스 시간표 입력 <span style="font-size:12px;color:#5b7088">v${(()=>{try{return chrome.runtime.getManifest().version}catch{return "?"}})()}</span></h2><p class="spn-target">전달 자료 확인 중</p><p class="spn-status">‘학기별 시간표 관리’를 열어 주세요.</p><button class="spn-reload spn-secondary">새 반·기간 설정 불러오기</button><button class="spn-reset spn-secondary">나이스 검증 (시간표와 비교)</button><button class="spn-fix spn-stop" hidden>틀린 칸 고치기</button><label style="display:block;margin-top:9px;font-size:13px">담임 이름 <input class="spn-homeroom" placeholder="비우면 나이스 메뉴에서 자동으로 찾음" style="width:190px;padding:4px 6px;border:1px solid #b8c7d9;border-radius:6px"></label><div class="spn-homeroom-note" style="font-size:12px;color:#5b7088"></div><label style="display:block;margin-top:9px;font-size:13px"><input type="checkbox" class="spn-overwrite" checked> 다른 과목이 든 칸은 시간표 과목으로 바꾸기</label><label style="display:block;margin-top:4px;font-size:13px"><input type="checkbox" class="spn-autosave" checked> 다 넣으면 위쪽 ‘저장’까지 누르기</label><button class="spn-start" disabled>입력 시작</button><button class="spn-diag spn-secondary">진단 복사 (멈췄을 때 눌러서 Claude에게 붙여넣기)</button><button class="spn-stop" hidden>중지</button><small>학년도·학기·학년·반을 조회한 뒤 시작하세요. 늘 첫 칸부터 실제 나이스 칸을 보고, 빈칸은 채우고 다른 과목은 (체크 시) 시간표 과목으로 바꿉니다. 휴업일처럼 합쳐진 칸에서는 멈춥니다.</small>`;
   document.body.append(panel);
   // ── 평소엔 숨김: '학기별 시간표 관리' 화면에서만 작은 버튼으로 보이고, 눌러야 펼쳐짐 ──
   const pill = document.createElement("button");
@@ -283,6 +284,35 @@
   const CELL_SEL = ".cl-grid-cell,td,[role=gridcell]";
   const PER_DAY = 8;
   const cellsOf = r => [...r.children].filter(e => e.matches?.(CELL_SEL));
+  // ── 주차 칸이 있는 표와 시간표 칸이 있는 표가 나뉜 화면 (경기 나이스: 왼쪽 [주차|비고], 오른쪽 [월1..|화1..]) ──
+  const midY = e => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+  const midX = e => { const r = e.getBoundingClientRect(); return (r.left + r.right) / 2; };
+  function alignedCells(labelRow) { // 주차 줄과 같은 높이에 있는, 다른 표의 칸들
+    const cy = midY(labelRow), lg = gridOf(labelRow.firstElementChild || labelRow);
+    return queryAll(CELL_SEL).filter(c => visible(c) && !(lg && lg.contains(c)) && !c.querySelector(CELL_SEL) && Math.abs(midY(c) - cy) < 6)
+      .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+  }
+  function dayCells(x, labelRow) { // 그 날짜 요일 머리글 아래의 칸들 (왼쪽부터)
+    const lab = x._label || labelRow, doc = lab.ownerDocument;
+    const head = dayHeader(doc, labelRow.getBoundingClientRect(), DAY_NAMES[weekdayOf(x.date)]);
+    if (!head) return null;
+    const h = head.getBoundingClientRect();
+    return { head: h, cells: alignedCells(labelRow).filter(c => { const m = midX(c); return m >= h.left - 1 && m <= h.right + 1; }) };
+  }
+  function splitCell(x, labelRow) {
+    const d = dayCells(x, labelRow);
+    if (!d) { x._why = `시간표 위쪽에서 '${DAY_NAMES[weekdayOf(x.date)]}' 요일 머리글을 찾지 못했습니다. 진단 복사를 눌러 보내 주세요.`; return null; }
+    if (!d.cells.length) { x._why = "그 주차 줄과 같은 높이에서 시간표 칸을 찾지 못했습니다. 진단 복사를 눌러 보내 주세요."; return null; }
+    const all = alignedCells(labelRow).map(c => c.getBoundingClientRect().width).sort((a, b) => a - b);
+    const ws = d.cells.map(c => c.getBoundingClientRect().width), min = all[Math.floor(all.length / 2)] || Math.min(...ws), max = Math.max(...ws); // min = 이 줄 칸 너비의 가운데 값
+    if (d.cells.length < x.period || max > min * 1.6) { // 휴업일처럼 칸이 합쳐진 날
+      const covers = d.cells.filter(c => { const r = c.getBoundingClientRect(); return r.width > min * 1.6; });
+      x._merged = norm(covers[0]?.textContent || d.cells.map(c => c.textContent).join("")).slice(0, 20) || "합쳐진 칸";
+      x._why = `그날(${x.date}) 칸이 합쳐져 있습니다(${x._merged}).`;
+      return d.cells.length >= x.period && max <= min * 1.6 ? d.cells[x.period - 1] : null;
+    }
+    return d.cells[x.period - 1];
+  }
   async function cellFor(x) {
     x._why = ""; x._merged = "";
     const row = await rowFor(x);
@@ -290,6 +320,7 @@
     const cells = cellsOf(row);
     const li = cells.findIndex(c => c === x._label || c.contains(x._label));
     if (li < 0) { x._why = "주차 칸이 줄 안에서 몇 번째인지 찾지 못했습니다."; return null; }
+    if (cells.length < li + 1 + 5 * PER_DAY) return splitCell(x, row); // 이 줄에는 시간표 칸이 없음 → 옆 표에서 찾음
     const offset = weekdayOf(x.date) * PER_DAY + x.period - 1;
     if (x.period < 1 || x.period > PER_DAY) { x._why = `${x.period}교시는 범위(1~${PER_DAY}) 밖입니다.`; return null; }
     // 휴업일처럼 칸이 합쳐진 줄은 칸 수가 줄어듦 → 칸이 다 있는 다른 주 줄에서 그 열의 가로 위치를 얻어 맞춤
@@ -421,7 +452,9 @@
   // 칸이 지금 이 순간 정말 그 날짜의 주차 줄에 있는지 (나이스 표는 줄 칸을 재사용해 다시 그림)
   function rowHasDate(cell, x) {
     const r = rowOf(cell); if (!cell?.isConnected || !r) return false;
-    const m = norm(r.textContent).match(RANGE); if (!m) return false;
+    let m = norm(r.textContent).match(RANGE);
+    if (!m) { const l = weekLabels().find(l => Math.abs(midY(rowOf(l.e) || l.e) - midY(cell)) < 6); if (!l) return false; m = norm(l.e.textContent).match(RANGE); }
+    if (!m) return false;
     const want = toNum(x.date), from = +m[2] * 10000 + +m[3] * 100 + +m[4], to = +m[5] * 10000 + +m[6] * 100 + +m[7];
     return from <= want && want <= to;
   }
@@ -470,7 +503,7 @@
   }
   function dayText(cell, x) {
     const r = rowOf(cell), cs = cellsOf(r), li = cs.findIndex(c => RANGE.test(norm(c.textContent)));
-    if (li < 0) return "";
+    if (li < 0 || cs.length < li + 1 + 5 * PER_DAY) { const lr = x._label ? rowOf(x._label) || x._label.parentElement : null; const d = lr && dayCells(x, lr); return d ? d.cells.map(c => norm(c.textContent)).join("") : ""; }
     const st = li + 1 + weekdayOf(x.date) * PER_DAY;
     return cs.slice(st, st + PER_DAY).map(c => norm(c.textContent)).join("");
   }
@@ -679,7 +712,7 @@
   stop.onclick = () => { halt = true; stop.disabled = true; };
   reload.onclick = async () => { if (await load()) show(`${payload.grade}학년 ${payload.classNumber}반의 새 기간 설정을 불러왔습니다.`); };
   // ── 지금 나이스에 실제로 어디까지 들어 있는지 ──
-  // 지금 나이스에 실제로 어떻게 들어 있는지 + 플래너와 다른 칸, 플래너에 없는데 나이스에만 있는 칸
+  // 지금 나이스에 실제로 어떻게 들어 있는지 + 시간표와 다른 칸, 시간표에 없는데 나이스에만 있는 칸
   let lastScan = null;
   function* datesIn(from, to) {
     const [y1, m1, d1] = from.split("-").map(Number), [y2, m2, d2] = to.split("-").map(Number);
@@ -702,7 +735,7 @@
         else if (isEmptyText(c.textContent)) empty.push(i);
         else diff.push({ i, now: c.textContent.trim().slice(0, 6) });
       }
-      // 플래너엔 수업이 없는데 나이스에만 과목이 든 칸 (월~금, 1~8교시)
+      // 시간표엔 수업이 없는데 나이스에만 과목이 든 칸 (월~금, 1~8교시)
       const has = new Set([...payload.lessons.map(x => `${x.date}|${x.period}`), ...(payload.keep || [])]);
       for (const date of datesIn(payload.startDate, payload.endDate)) {
         if (weekdayOf(date) > 4) continue;
@@ -710,7 +743,7 @@
           if (halt) throw Error("사용자가 중지했습니다.");
           if (has.has(`${date}|${period}`)) continue;
           const x = { date, period };
-          show(`플래너에 없는 칸 확인 중 · ${nameOf(x)}`);
+          show(`시간표에 없는 칸 확인 중 · ${nameOf(x)}`);
           const c = await freshCell(x);
           const t = c ? norm(c.textContent) : "";
           if (c && !x._merged && t.length === 1 && !protectedReason(c, x)) extra.push({ x, now: t });
@@ -720,9 +753,9 @@
       const lines = [`${n}칸 중 ${ok.length}칸 맞음`];
       if (empty.length) lines.push(`빈칸 ${empty.length} · 첫 빈칸 ${nameOf(payload.lessons[empty[0]])}`);
       if (diff.length) lines.push(`틀린 과목 ${diff.length} · ${diff.slice(0, 4).map(d => `${nameOf(payload.lessons[d.i])} ${d.now}→${cellMark(payload.lessons[d.i])}`).join(", ")}${diff.length > 4 ? " 등" : ""}`);
-      if (extra.length) lines.push(`플래너엔 없는데 나이스에만 있는 칸 ${extra.length} · ${extra.slice(0, 4).map(e => `${nameOf(e.x)} ${e.now}`).join(", ")}${extra.length > 4 ? " 등" : ""} `);
+      if (extra.length) lines.push(`시간표엔 없는데 나이스에만 있는 칸 ${extra.length} · ${extra.slice(0, 4).map(e => `${nameOf(e.x)} ${e.now}`).join(", ")}${extra.length > 4 ? " 등" : ""} `);
       if (lost.length) lines.push(`칸 못 찾음 ${lost.length} · ${nameOf(payload.lessons[lost[0]])}`);
-      if (!empty.length && !diff.length && !lost.length && !extra.length) lines.push("플래너와 모두 같습니다.");
+      if (!empty.length && !diff.length && !lost.length && !extra.length) lines.push("시간표와 모두 같습니다.");
       show(lines.join(" / "), diff.length + lost.length + extra.length > 0);
       if (diff.length || empty.length || extra.length) {
         fix.hidden = false;
@@ -787,12 +820,22 @@
           if (head) {
             const hr = head.getBoundingClientRect(), slot = periodSlot(d, r, hr.left, hr.right, x.period);
             out.slot = slot ? { t: tagOf(slot.e), x: Math.round(slot.x), box: box(slot.e) } : null;
+            const dc = row ? dayCells(x, row) : null;
+            out.dayCells = dc ? dc.cells.slice(0, 12).map(c => ({ t: tagOf(c), box: box(c), x: txt(c) })) : null;
             if (slot) {
               const py = row ? row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2 : r.top + r.height / 2;
               out.atCell = d.elementsFromPoint(slot.x, py).slice(0, 12).map(e => ({ t: tagOf(e), box: box(e), x: txt(e) }));
             }
           }
         }
+      }
+      // 나뉜 표 진단: 주차 줄과 같은 높이의 다른 표 칸, 그 위의 머리글
+      if (x && x._label) {
+        const lr = rowOf(x._label) || x._label.parentElement, lb = lr.getBoundingClientRect(), lg = gridOf(x._label);
+        out.aligned = alignedCells(lr).slice(0, 60).map(c => ({ t: tagOf(c), box: box(c), x: txt(c) }));
+        out.heads = queryAll("div,span,td,th").filter(e => visible(e) && !e.children.length && !(lg && lg.contains(e)) && norm(e.textContent).length && norm(e.textContent).length <= 4)
+          .filter(e => { const r = e.getBoundingClientRect(); return r.bottom <= lb.top + 4 && r.top > lb.top - 160 && r.left >= lb.right - 4; })
+          .slice(0, 70).map(e => ({ x: txt(e), box: box(e) }));
       }
       // 저장 관련: 수정됨 표시 수, 저장 버튼, 떠 있는 확인 창
       out.modified = queryAll(".cl-modified").length;
