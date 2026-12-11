@@ -83,6 +83,9 @@ function select(i) {
     inp.oninput = () => { const v = inp.value.trim(); if (v) subjNames[t] = v; else delete subjNames[t]; chrome.storage.local.set({ hwpxSubjects: subjNames }); summary(); };
     cb.append(tr);
   }
+  const sel = $('weekSel'); const thisMon = mondayOf(todayIso()); const ws = cur.weeks.filter(w => w.start);
+  sel.innerHTML = ws.map(w => `<option value="${w.start}">${w.no}주 · ${short(w.start)} ~ ${short(addDays(w.start, 4))}${w.start === thisMon ? ' (이번 주)' : ''}</option>`).join('');
+  sel.value = (ws.find(w => w.start === thisMon) || ws.find(w => w.start >= todayIso()) || ws[0])?.start || '';
   $('sRange').hidden = false;
   summary();
 }
@@ -91,11 +94,13 @@ function build() {
   const no = cur.classId.split('-')[1];
   const st = cur.weeks.find(w => w.start)?.start, en = addDays([...cur.weeks].reverse().find(w => w.start)?.start || st, 4);
   const mode = document.querySelector('input[name=range]:checked').value;
-  const from = mode === 'now' ? (mondayOf(todayIso()) > st ? mondayOf(todayIso()) : st) : st;
+  const ws = $('weekSel').value;
+  const from = mode === 'week' ? ws : mode === 'now' ? (mondayOf(todayIso()) > st ? mondayOf(todayIso()) : st) : st;
+  const to = mode === 'week' ? addDays(ws, 4) : en;
   const lessons = [], keep = []; let spec = 0;
   for (const [key, c] of Object.entries(cur.grid)) {
     const [date, ps] = key.split('_'); const p = Number(ps);
-    if (date < from || date > en || !(p >= 1 && p <= 8)) continue;
+    if (date < from || date > to || !(p >= 1 && p <= 8)) continue;
     if (c.k === 'h') { keep.push(`${date}|${p}`); continue; }
     const code = String(c.t || '').trim(); if (!code) continue;
     const subject = subjOf(code);
@@ -104,14 +109,14 @@ function build() {
     lessons.push({ date, period: p, subject, short: code.charAt(0), menuLabel: `${subject}(${who || no})` });
   }
   lessons.sort((a, b) => a.date.localeCompare(b.date) || a.period - b.period);
-  return { lessons, keep, from, to: en, spec, st };
+  return { lessons, keep, from, to, spec, st, en };
 }
 
 function summary() {
   if (!cur) return;
   const all = (() => { const r = document.querySelector('input[name=range][value=all]'); return r; })();
   const b = build();
-  const st = b.st, en = b.to;
+  const st = b.st, en = b.en;
   $('rAll').textContent = `${short(st)} ~ ${short(en)}`;
   const now = mondayOf(todayIso()); const nowOk = now <= en;
   document.querySelector('input[name=range][value=now]').disabled = !nowOk;
@@ -120,6 +125,7 @@ function summary() {
   $('send').disabled = !b.lessons.length;
 }
 for (const r of document.querySelectorAll('input[name=range]')) r.onchange = summary;
+$('weekSel').onchange = () => { document.querySelector('input[name=range][value=week]').checked = true; summary(); };
 
 $('send').onclick = async () => {
   const b = build(); const [g, c] = cur.classId.split('-').map(Number);

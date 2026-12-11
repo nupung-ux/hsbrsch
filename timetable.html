@@ -464,7 +464,7 @@ const yearUrl = y => { const p = new URLSearchParams(location.search); y ? p.set
 if (ARCH) document.title = `[${ARCH}학년도 보관] ${document.title}`;
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v16.4';
+const VERSION = 'v16.5';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -1802,10 +1802,13 @@ function NeisSend({ cid, sem, T, L, lecAt, tById, onClose }) {
   const prev = useMemo(() => { try { return JSON.parse(localStorage.getItem(sentKey) || 'null'); } catch { return null; } }, [sentKey]);
   const cur = useMemo(() => Object.fromEntries(built.lessons.map(x => [`${x.date}|${x.period}`, x.menuLabel])), [built]);
   const changed = useMemo(() => prev ? [...new Set([...Object.keys(cur), ...Object.keys(prev.map || {})])].filter(k => cur[k] !== prev.map[k]).sort() : [], [cur, prev]);
-  const [mode, setMode] = useState(prev ? 'changed' : 'all');
+  const weekList = T.weeks.filter(w => w.start).map(w => ({ no: w.no, start: w.start }));
+  const [weekStart, setWeekStart] = useState(() => (weekList.find(w => w.start === mondayOf(TODAY)) || weekList.find(w => w.start >= TODAY) || weekList[0])?.start);
+  const [mode, setMode] = useState(prev ? 'changed' : 'week');
   const [ext, setExt] = useState('checking'); // checking | ready | missing
   const [state, setState] = useState(null); // null | sending | {ok} | {err}
-  const range = mode === 'all' ? [semStart, semEnd]
+  const range = mode === 'week' ? (weekStart ? [weekStart, addDays(weekStart, 4)] : null)
+    : mode === 'all' ? [semStart, semEnd]
     : mode === 'today' ? [mondayOf(TODAY) > semStart ? mondayOf(TODAY) : semStart, semEnd]
     : changed.length ? [mondayOf(changed[0].split('|')[0]), addDays(mondayOf(changed[changed.length - 1].split('|')[0]), 4)] : null;
   const inRange = x => range && x >= range[0] && x <= range[1];
@@ -1855,6 +1858,7 @@ function NeisSend({ cid, sem, T, L, lecAt, tById, onClose }) {
     </div> : <div>
       <p className="hint" style={{marginTop:0}}>이 반의 연간시간표를 크롬 확장프로그램으로 넘깁니다. 담임 수업은 담임 이름으로, 전담 수업은 <b>과목(전담 이름)</b>으로 나이스 메뉴에서 고릅니다. 휴업·행사 칸은 보내지 않고 나이스에서도 건드리지 않습니다.</p>
       {opt('changed', '지난번 보낸 뒤 달라진 주만', prev ? (changed.length ? `달라진 칸 ${changed.length}개 · ${shortDate(mondayOf(changed[0].split('|')[0]))} ~ ${shortDate(addDays(mondayOf(changed[changed.length-1].split('|')[0]),4))} (지난번 보낸 때: ${String(prev.at||'').slice(0,16).replace('T',' ')})` : '지난번 보낸 뒤로 달라진 곳이 없습니다.') : '이 컴퓨터에서 이 반을 보낸 적이 없습니다.', !prev || !changed.length)}
+      {opt('week', '한 주만 (처음 시험할 때)', <span>보낼 주: <select value={weekStart} onClick={e=>e.preventDefault()} onChange={e=>{ setWeekStart(e.target.value); setMode('week'); setState(null); }} style={{marginLeft:4}}>{weekList.map(w=><option key={w.start} value={w.start}>{w.no}주 · {shortDate(w.start)} ~ {shortDate(addDays(w.start,4))}{w.start===mondayOf(TODAY)?' (이번 주)':''}</option>)}</select></span>)}
       {opt('today', '이번 주부터 학기 끝까지', '지난 주는 그대로 두고 앞으로의 시간표만 맞춥니다.', TODAY > semEnd)}
       {opt('all', '학기 전체', `${shortDate(semStart)} ~ ${shortDate(semEnd)}`)}
       <p style={{margin:'10px 0 0'}}>{range && lessons.length ? <>보낼 내용: <b>{lessons.length}칸</b> (담임 {lessons.length - specCount} · 전담 {specCount}) · {shortDate(range[0])} ~ {shortDate(range[1])}</> : <span className="hint">보낼 칸이 없습니다.</span>}</p>
