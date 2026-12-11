@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+body{width:330px;margin:0;padding:14px 16px;font:13px/1.55 "Malgun Gothic",Arial,sans-serif;color:#1f3550}
+h1{font-size:15px;margin:0 0 2px;color:#1769dc}
+.ver{font-size:11px;color:#7a8a9c;margin-bottom:10px}
+.box{padding:8px 10px;border-radius:8px;background:#f1f5f9;margin-bottom:10px}
+.box.ok{background:#e8f5ec;color:#1b5e33}
+.box.no{background:#fff4e5;color:#7a4b00}
+h2{font-size:13px;margin:10px 0 4px}
+ol{margin:0;padding-left:18px}
+li{margin:3px 0}
+b{color:#0f2a4a}
+.hint{font-size:12px;color:#5b7088;margin-top:8px}
+</style></head>
+<body>
+<h1>나이스 시간표 입력 도우미</h1>
+<div class="ver" id="ver"></div>
+<div class="box" id="state">받은 자료 확인 중…</div>
+
+<h2>1. 시간표 프로그램에서 보내기</h2>
+<ol>
+<li>담임 시간표 → 반 고르기 → <b>나이스로 보내기</b></li>
+<li>기간을 고르고 <b>도우미로 보내기</b></li>
+</ol>
+
+<h2>2. 나이스에서 넣기</h2>
+<ol>
+<li>같은 브라우저로 나이스 로그인</li>
+<li><b>학기별 시간표 관리</b> → 학년도, 학기, 학년, 반 고르고 <b>조회</b></li>
+<li>화면 오른쪽 아래 파란 <b>시간표 입력 도우미</b> 단추 → 펼치기</li>
+<li>처음이면 <b>입력 시작</b>, 시간표를 고친 뒤면 <b>나이스 검증</b> → 목록 확인 → <b>고치기</b></li>
+</ol>
+
+<div class="hint">
+• 파란 단추가 안 보이면 나이스 페이지를 새로고침(F5)해 주세요.<br>
+• 처음에는 "저장까지 누르기" 체크를 끄고 몇 칸만 시험해 보세요.<br>
+• 멈추면 패널의 <b>진단 복사</b>를 눌러 Claude에게 붙여 넣으면 됩니다.<br>
+• 끝난 뒤 나이스 화면에서 결과를 꼭 직접 확인해 주세요.
+</div>
+<script src="popup.js"></script>
+</body></html>
