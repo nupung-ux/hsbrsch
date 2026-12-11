@@ -464,7 +464,7 @@ const yearUrl = y => { const p = new URLSearchParams(location.search); y ? p.set
 if (ARCH) document.title = `[${ARCH}학년도 보관] ${document.title}`;
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v16.3';
+const VERSION = 'v16.4';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -1688,6 +1688,7 @@ function ClassView({ year, classList, teachers, ctt, lessons, lectures, canEditC
   const [cid, setCid] = useState(location.hash.match(/#\/class\/([^/]+)/)?.[1] || defaultCid || myClasses[0] || classList[0] || '');
   const [sem, setSem] = useState(() => semOfToday(year));
   const [showAll, setShowAll] = useState(false);
+  const [neisOpen, setNeisOpen] = useState(false);
   const dragRef = useRef(null);
   const fileRef = useRef();
   const [fileOver, setFileOver] = useState(false);
@@ -1751,6 +1752,7 @@ function ClassView({ year, classList, teachers, ctt, lessons, lectures, canEditC
       <input ref={fileRef} type="file" accept=".hwpx,.hwp" multiple style={{display:'none'}} onChange={e=>{ const fs = Array.from(e.target.files||[]); e.target.value=''; if (!fs.length) return; const hwp = fs.filter(f=>/\.hwp$/i.test(f.name)); if (hwp.length) { setModal({ type:'confirm', title:'hwp 파일은 올릴 수 없습니다', body:<p><b>{hwp.map(f=>f.name).join(', ')}</b><br/><br/>한글에서 파일을 연 뒤 <b>다른 이름으로 저장 → 파일 형식 「HWPX 문서 (*.hwpx)」</b>로 저장해서 올려 주세요. 전담 칸 배경색은 그대로 유지됩니다.</p>, actions:[{label:'닫기',on:()=>setModal(null)},{label:'올리는 방법 보기',primary:true,on:()=>setModal({type:'uploadHelp'})}] }); return; } onUpload(fs); }} />
       <button className="btn primary" disabled={!edit} onClick={()=>fileRef.current.click()} title="여러 파일을 한 번에 선택하거나, 파일을 이 화면에 끌어다 놓아도 됩니다">연간시간표(hwpx) 올리기</button>
       <button className="btn" disabled={!T} title="이 학기 시간표를 A4 가로 한 쪽으로 인쇄" onClick={()=>printTimetable(`${classLabel(cid)} ${sem}학기 시간표`, subjectStats.map(x=>`<span><i style="background:${x.teacher.color}"></i>${x.sub.subject} ${x.teacher.name}</span>`).join('') + '<span><i style="background:#e6e6e6"></i>휴업·행사</span><span>외 = 외부강의</span>', toast)}>🖨 인쇄</button>
+      <button className="btn" disabled={!T || !edit || cid.startsWith('유')} title={edit ? '이 반의 연간시간표를 나이스 학기별 시간표 관리에 자동으로 넣습니다 (크롬 확장프로그램 필요)' : '이 학급의 담임이나 관리자만 보낼 수 있습니다'} onClick={()=>setNeisOpen(true)}>나이스로 보내기</button>
       <button className="btn" onClick={()=>setModal({type:'uploadHelp', pick: edit ? ()=>fileRef.current.click() : null})} title="스쿨마스터 파일 준비 방법">올리는 방법 ?</button>
     </div></div>
     {!classList.length ? <div className="empty">설정에서 학급 수를 먼저 입력해 주세요.</div>
@@ -1768,7 +1770,103 @@ function ClassView({ year, classList, teachers, ctt, lessons, lectures, canEditC
         </div>
         <MemoPad id={`class_${cid}`} memo={memos?.[`class_${cid}`]} canEdit={edit} saveMemo={saveMemo} title={`${classLabel(cid)} 메모`} />
       </div></div>}
+    {neisOpen && T && <NeisSend cid={cid} sem={sem} T={T} L={L} lecAt={lecAt} tById={tById} onClose={()=>setNeisOpen(false)} />}
   </div>;
+}
+
+// ---------- 나이스로 보내기 (크롬 확장프로그램 「나이스 시간표 입력 도우미」와 연결) ----------
+// 담임 수업은 "과목(반 번호)"로, 전담 수업은 "과목(전담 이름)"으로 보낸다. 확장프로그램이 반 번호를 담임 이름으로 바꿔 나이스 메뉴에서 고른다.
+const NEIS_SUBJ = { 국:'국어', 수:'수학', 사:'사회', 도:'도덕', 과:'과학', 실:'실과', 체:'체육', 음:'음악', 미:'미술', 영:'영어', 바:'바른 생활', 슬:'슬기로운 생활', 즐:'즐거운 생활', 자:'자율·자치활동', 동:'동아리활동', 진:'진로활동', 봉:'봉사활동' };
+function neisBuild(cid, T, L, lecAt, tById) {
+  const no = cid.split('-')[1]; const lessons = []; const keep = [];
+  for (const key of new Set([...Object.keys(T?.cells || {}), ...Object.keys(L || {})])) {
+    const { date, p } = parseKey(key); if (typeof p !== 'number' || p < 1 || p > 8) continue;
+    const dow = new Date(date + 'T00:00:00').getDay(); if (dow === 0 || dow === 6) continue;
+    const cell = T?.cells?.[key], les = L?.[key], lec = lecAt?.[key];
+    if (cell?.k === 'h') { keep.push(`${date}|${p}`); continue; } // 휴업·행사 칸: 보내지 않고, 나이스에 든 내용도 건드리지 않게 표시
+    let code = '', teacher = '';
+    if (les) { code = les.t; teacher = tById[les.teacherId]?.name || '전담'; }
+    else if (lec && lec.subject && !isNoncurr(lec)) code = lec.subject; // 외부강의는 그 시간의 교과로, 담임 수업으로 보냄
+    else code = cell?.t;
+    code = String(code || '').trim(); if (!code) continue;
+    const subject = NEIS_SUBJ[code] || code;
+    lessons.push({ date, period: p, subject, short: code.charAt(0), menuLabel: `${subject}(${(teacher || no).replace(/\s/g, '')})`, spec: !!teacher });
+  }
+  lessons.sort((a, b) => a.date.localeCompare(b.date) || a.period - b.period);
+  return { lessons, keep };
+}
+function NeisSend({ cid, sem, T, L, lecAt, tById, onClose }) {
+  const built = useMemo(() => neisBuild(cid, T, L, lecAt, tById), [cid, T, L, lecAt]);
+  const semStart = T.weeks.find(w => w.start)?.start; const semEnd = addDays([...T.weeks].reverse().find(w => w.start)?.start || semStart, 4);
+  const sentKey = `neisSent_${APP_ID}_${cid}_${sem}`;
+  const prev = useMemo(() => { try { return JSON.parse(localStorage.getItem(sentKey) || 'null'); } catch { return null; } }, [sentKey]);
+  const cur = useMemo(() => Object.fromEntries(built.lessons.map(x => [`${x.date}|${x.period}`, x.menuLabel])), [built]);
+  const changed = useMemo(() => prev ? [...new Set([...Object.keys(cur), ...Object.keys(prev.map || {})])].filter(k => cur[k] !== prev.map[k]).sort() : [], [cur, prev]);
+  const [mode, setMode] = useState(prev ? 'changed' : 'all');
+  const [ext, setExt] = useState('checking'); // checking | ready | missing
+  const [state, setState] = useState(null); // null | sending | {ok} | {err}
+  const range = mode === 'all' ? [semStart, semEnd]
+    : mode === 'today' ? [mondayOf(TODAY) > semStart ? mondayOf(TODAY) : semStart, semEnd]
+    : changed.length ? [mondayOf(changed[0].split('|')[0]), addDays(mondayOf(changed[changed.length - 1].split('|')[0]), 4)] : null;
+  const inRange = x => range && x >= range[0] && x <= range[1];
+  const lessons = built.lessons.filter(x => inRange(x.date));
+  const specCount = lessons.filter(x => x.spec).length;
+  useEffect(() => {
+    const on = e => { if (e.source !== window || !e.data) return; const t = e.data.type;
+      if (t === 'SCHOOL_PLANNER_NEIS_READY') setExt('ready');
+      if (t === 'SCHOOL_PLANNER_NEIS_RECEIVED') setState(s => s === 'sending' ? { ok: true } : s);
+      if (t === 'SCHOOL_PLANNER_NEIS_FAILED') setState({ err: e.data.reason || '도우미가 자료를 받지 못했습니다.' }); };
+    window.addEventListener('message', on);
+    window.postMessage({ type: 'SCHOOL_PLANNER_NEIS_PING' }, location.origin);
+    const tm = setTimeout(() => setExt(v => v === 'checking' ? 'missing' : v), 1500);
+    return () => { window.removeEventListener('message', on); clearTimeout(tm); };
+  }, []);
+  const send = () => {
+    if (!lessons.length || !range) return;
+    const payload = { schema: 'school-planner-neis-v1', school: CFG.schoolFullName || SCHOOL, grade: Number(cid.split('-')[0]), classNumber: Number(cid.split('-')[1]), startDate: range[0], endDate: range[1],
+      lessons: lessons.map(({ spec, ...x }) => x), keep: built.keep.filter(k => inRange(k.split('|')[0])), expiresAt: new Date(Date.now() + 2 * 3600 * 1000).toISOString() };
+    setState('sending'); window.postMessage({ type: 'SCHOOL_PLANNER_NEIS_TRANSFER', payload }, location.origin);
+    setTimeout(() => setState(s => s === 'sending' ? { err: '도우미에서 응답이 없습니다. 확장프로그램이 켜져 있는지 확인하고, 이 페이지를 새로고침한 뒤 다시 보내 주세요.' } : s), 4000);
+  };
+  useEffect(() => { if (!state?.ok) return; // 보낸 내용을 기억해 두었다가 다음에 달라진 곳만 찾는다
+    try { const m = { ...(prev?.map || {}) }; for (const k of Object.keys(m)) if (inRange(k.split('|')[0])) delete m[k]; for (const x of lessons) m[`${x.date}|${x.period}`] = x.menuLabel; localStorage.setItem(sentKey, JSON.stringify({ at: nowIso(), map: m })); } catch {} }, [state?.ok]);
+  const opt = (v, label, sub, disabled) => <label style={{display:'flex',gap:8,alignItems:'flex-start',padding:'6px 0',opacity:disabled?.5:1}}><input type="radio" style={{width:'auto',marginTop:3}} name="neisMode" checked={mode===v} disabled={disabled} onChange={()=>{ setMode(v); setState(null); }}/><span><b>{label}</b><br/><span className="hint">{sub}</span></span></label>;
+  return <Modal title={`나이스로 보내기 · ${classLabel(cid)} ${sem}학기`} onClose={onClose} wide>
+    {ext === 'missing' ? <div>
+      <p className="warn" style={{marginTop:0}}>크롬 확장프로그램 「나이스 시간표 입력 도우미」가 이 브라우저에 없거나 꺼져 있습니다.</p>
+      <ol style={{lineHeight:1.9,paddingLeft:22,margin:'0 0 10px'}}>
+        <li><a href="neis-helper.zip" download>neis-helper.zip 내려받기</a> → 압축을 풀어 폴더로 둡니다. (이 폴더는 지우면 안 됩니다)</li>
+        <li>크롬 주소창에 <code>chrome://extensions</code> 입력 → 오른쪽 위 <b>개발자 모드</b> 켜기</li>
+        <li><b>압축해제된 확장 프로그램을 로드합니다</b> → 방금 푼 폴더 선택</li>
+        <li>이 페이지를 새로고침(F5)한 뒤 다시 [나이스로 보내기]를 누릅니다.</li>
+      </ol>
+      <p className="hint">엣지에서는 <code>edge://extensions</code>에서 같은 방법으로 설치합니다. 나이스를 여는 브라우저와 같은 브라우저에 설치해야 합니다.</p>
+      <div className="row" style={{justifyContent:'flex-end',marginTop:12}}><button className="btn primary" onClick={onClose}>닫기</button></div>
+    </div> : state?.ok ? <div>
+      <p style={{marginTop:0}}><b>{lessons.length}칸</b>을 도우미로 보냈습니다. ({shortDate(range[0])} ~ {shortDate(range[1])}) 이제 나이스에서 이어서 합니다.</p>
+      <ol style={{lineHeight:1.9,paddingLeft:22,margin:'0 0 10px'}}>
+        <li>같은 브라우저에서 나이스에 로그인 → <b>학기별 시간표 관리</b> 화면 → 학년도, 학기, 학년, 반을 고르고 <b>조회</b></li>
+        <li>오른쪽 아래 파란 <b>「시간표 입력 도우미」</b> 단추를 눌러 펼칩니다. 반과 기간, 칸 수가 맞는지 확인합니다.</li>
+        <li><b>처음 넣을 때</b>: [입력 시작]. 이미 같은 과목이 든 칸은 건너뜁니다.</li>
+        <li><b>시간표를 고친 뒤</b>: [나이스 검증] → 다른 칸 목록을 확인 → [고치기]. 달라진 칸만 바꾸고, 프로그램에서 없앤 수업은 나이스에서 지웁니다.</li>
+      </ol>
+      <p className="hint">보낸 자료는 2시간 동안만 쓸 수 있습니다. 입력이 끝나면 나이스 화면에서 결과를 꼭 직접 확인해 주세요.</p>
+      <div className="row" style={{justifyContent:'flex-end',marginTop:12}}><button className="btn primary" onClick={onClose}>닫기</button></div>
+    </div> : <div>
+      <p className="hint" style={{marginTop:0}}>이 반의 연간시간표를 크롬 확장프로그램으로 넘깁니다. 담임 수업은 담임 이름으로, 전담 수업은 <b>과목(전담 이름)</b>으로 나이스 메뉴에서 고릅니다. 휴업·행사 칸은 보내지 않고 나이스에서도 건드리지 않습니다.</p>
+      {opt('changed', '지난번 보낸 뒤 달라진 주만', prev ? (changed.length ? `달라진 칸 ${changed.length}개 · ${shortDate(mondayOf(changed[0].split('|')[0]))} ~ ${shortDate(addDays(mondayOf(changed[changed.length-1].split('|')[0]),4))} (지난번 보낸 때: ${String(prev.at||'').slice(0,16).replace('T',' ')})` : '지난번 보낸 뒤로 달라진 곳이 없습니다.') : '이 컴퓨터에서 이 반을 보낸 적이 없습니다.', !prev || !changed.length)}
+      {opt('today', '이번 주부터 학기 끝까지', '지난 주는 그대로 두고 앞으로의 시간표만 맞춥니다.', TODAY > semEnd)}
+      {opt('all', '학기 전체', `${shortDate(semStart)} ~ ${shortDate(semEnd)}`)}
+      <p style={{margin:'10px 0 0'}}>{range && lessons.length ? <>보낼 내용: <b>{lessons.length}칸</b> (담임 {lessons.length - specCount} · 전담 {specCount}) · {shortDate(range[0])} ~ {shortDate(range[1])}</> : <span className="hint">보낼 칸이 없습니다.</span>}</p>
+      {specCount > 0 && <p className="hint" style={{margin:'4px 0 0'}}>전담: {[...new Set(lessons.filter(x=>x.spec).map(x=>x.menuLabel))].join(', ')}</p>}
+      {state?.err && <p className="warn">{state.err}</p>}
+      <div className="row" style={{justifyContent:'flex-end',gap:8,marginTop:14,alignItems:'center'}}>
+        <span className="hint" style={{flex:1}}>{ext === 'checking' ? '확장프로그램 확인 중…' : '확장프로그램 연결됨'}</span>
+        <button className="btn" onClick={onClose}>취소</button>
+        <button className="btn primary" disabled={ext !== 'ready' || !lessons.length || state === 'sending'} onClick={send}>{state === 'sending' ? '보내는 중…' : '도우미로 보내기'}</button>
+      </div>
+    </div>}
+  </Modal>;
 }
 
 // ---------- 전담시간표 ----------
