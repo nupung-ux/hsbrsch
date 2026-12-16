@@ -33,6 +33,15 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <!-- JSZip: 스쿨마스터 hwpx(zip) 학사일정 가져오기용 -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    /* 휴대폰: 일정표를 화면 너비에 맞춘다 */
+    @media (max-width: 767px) {
+      .plan-table { font-size: 12.5px; table-layout: auto; }
+      .plan-table th, .plan-table td { padding-left: 4px !important; padding-right: 4px !important; width: auto !important; min-width: 0 !important; }
+      .plan-table th { font-size: 12px; }
+    }
+    @media (min-width: 768px) { .plan-table { min-width: 0; } }
+  </style>
 </head>
 <body class="bg-gray-50">
   <div id="root"></div>
@@ -2248,8 +2257,8 @@ ${t}`;
 
           <div className="flex-1 min-w-0 h-full flex flex-col bg-white">
             <div className="px-3 py-2.5 md:px-5 md:py-3 border-b border-gray-200 shrink-0 bg-white shadow-sm z-20">
-              <div className="flex justify-between items-center mb-2">
-                <h1 className="text-lg md:text-2xl font-bold text-gray-900 flex items-center">
+              <div className="flex justify-between items-center mb-1.5 md:mb-2">
+                <h1 className="text-base md:text-2xl font-bold text-gray-900 flex items-center">
                   <span className="mr-2 md:mr-3 shrink-0 w-8 h-8 md:w-9 md:h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-sm"><Calendar size={20} /></span>
                   화성바른초 월간 운영 계획
                 </h1>
@@ -2266,8 +2275,8 @@ ${t}`;
                 </div>
               </div>
               
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-3">
-                <div className="md:col-span-4 rounded-xl border border-blue-100 shadow-sm bg-gradient-to-r from-[#eef3ff] to-[#e6eeff] px-3 py-2 max-h-40 md:max-h-none md:h-[108px] flex min-w-0 overflow-hidden">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-1.5 md:gap-3">
+                <div className="md:col-span-4 rounded-xl border border-blue-100 shadow-sm bg-gradient-to-r from-[#eef3ff] to-[#e6eeff] px-3 py-1.5 md:py-2 max-h-[100px] md:max-h-none md:h-[108px] flex min-w-0 overflow-hidden">
                   <div className="flex-1 min-w-0 flex flex-col">
                   <h2 className="text-sm font-bold text-gray-800 flex items-baseline mb-1 shrink-0 gap-2">
                     <span className="whitespace-nowrap">오늘의 일정</span>
@@ -2320,7 +2329,7 @@ ${t}`;
             <div className="flex-1 min-h-0 flex">
             <div className="w-full md:w-2/3 h-full flex flex-col md:border-r border-gray-200 bg-white">
             <div className="flex-1 overflow-auto relative">
-              <div className="sticky top-0 left-0 bg-white z-10 border-b border-gray-300 shadow-sm pt-4 pb-2 px-4 md:px-6 flex justify-between items-center">
+              <div className="sticky top-0 left-0 bg-white z-10 border-b border-gray-300 shadow-sm pt-4 pb-2 px-2 md:px-6 flex justify-between items-center gap-1">
                 {isSearching ? (
                   <div className="flex items-center gap-2 min-w-0">
                     <Search size={18} className="text-blue-600 shrink-0" />
@@ -2328,21 +2337,21 @@ ${t}`;
                     <button onClick={() => setSearchQuery('')} className="text-xs text-gray-500 hover:text-gray-700 underline whitespace-nowrap">검색 닫기</button>
                   </div>
                 ) : (
-                  <div className="flex items-center space-x-2">
+                  <div className="flex items-center space-x-0.5 md:space-x-2 shrink-0">
                     <button onClick={() => changeMonth(-1)} className="p-1 hover:bg-gray-100 rounded"><ChevronLeft size={20}/></button>
-                    <h2 className="text-xl font-bold">{currentMonth.getFullYear()}년 {currentMonth.getMonth() + 1}월</h2>
+                    <h2 className="text-base md:text-xl font-bold whitespace-nowrap"><span className="hidden sm:inline">{currentMonth.getFullYear()}년 </span><span className="sm:hidden">{String(currentMonth.getFullYear()).slice(2)}년 </span>{currentMonth.getMonth() + 1}월</h2>
                     <button onClick={() => changeMonth(1)} className="p-1 hover:bg-gray-100 rounded"><ChevronRight size={20}/></button>
                   </div>
                 )}
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 md:gap-2 min-w-0">
                   <div className="relative">
                     <Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                     <input
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="일정 검색"
-                      className="w-32 sm:w-56 pl-8 pr-7 py-1.5 border border-gray-300 rounded shadow-sm text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      placeholder="검색"
+                      className="w-24 sm:w-56 pl-8 pr-6 py-1.5 border border-gray-300 rounded shadow-sm text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                     />
                     {isSearching && (
                       <button onClick={() => setSearchQuery('')} className="absolute right-1 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-700" title="검색 지우기">
@@ -2350,7 +2359,7 @@ ${t}`;
                       </button>
                     )}
                   </div>
-                  <div className="flex items-center border border-gray-300 rounded shadow-sm overflow-hidden bg-white">
+                  <div className="hidden md:flex items-center border border-gray-300 rounded shadow-sm overflow-hidden bg-white">
                     <button onClick={() => changeZoom(-0.1)} disabled={zoom <= 0.6} className="px-2 py-1.5 text-gray-600 hover:bg-gray-100 disabled:opacity-30" title="축소"><ZoomOut size={16} /></button>
                     <button onClick={resetZoom} className="px-1.5 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-100 border-x border-gray-200 w-12" title="100%로 되돌리기">
                       {Math.round(zoom * 100)}%
@@ -2361,7 +2370,7 @@ ${t}`;
                     <button onClick={() => changeView('list')} className={`px-2.5 py-1.5 text-sm flex items-center gap-1 ${viewMode === 'list' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'}`}><List size={15} /><span className="hidden sm:inline">표</span></button>
                     <button onClick={() => changeView('calendar')} className={`px-2.5 py-1.5 text-sm flex items-center gap-1 border-l border-gray-200 ${viewMode === 'calendar' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'}`}><LayoutGrid size={15} /><span className="hidden sm:inline">달력</span></button>
                   </div>
-                  <button onClick={goToToday} className="px-3 py-1.5 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded shadow-sm text-sm font-medium transition-colors">
+                  <button onClick={goToToday} className="px-2 md:px-3 py-1.5 whitespace-nowrap bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded shadow-sm text-sm font-medium transition-colors">
                     오늘
                   </button>
                 </div>
@@ -2370,7 +2379,7 @@ ${t}`;
               {viewMode === 'calendar' && !isSearching ? (
                 <MonthGrid month={currentMonth} events={visibleMonthEvents} holidays={holidays} deptMap={deptMap} zoom={zoom} onDay={handleRowClick} onEvent={(ev) => startEdit(ev)} />
               ) : (
-              <table className="w-full min-w-[900px] md:min-w-0 text-left border-collapse" style={{ zoom: zoom }}>
+              <table className="plan-table w-full text-left border-collapse" style={{ zoom: zoom }}>
                 <thead className="sticky bg-gray-100 shadow-sm z-10 text-sm text-gray-600" style={{ top: `${61 / zoom}px` }}>
                   <tr>
                     <th className="py-2 px-3 border-b border-gray-300 w-20 text-center whitespace-nowrap">날짜</th>
@@ -2378,10 +2387,10 @@ ${t}`;
                     <th className="py-2 px-3 border-b border-gray-300 w-28 text-center whitespace-nowrap">시간</th>
                     <th className="py-2 px-2 border-b border-gray-300 w-20 text-center whitespace-nowrap">부서</th>
                     <th className="py-2 px-4 border-b border-gray-300 w-[32%] min-w-[220px]">교육활동내용</th>
-                    <th className="py-2 px-3 border-b border-gray-300 w-24 text-center whitespace-nowrap">담당자</th>
-                    <th className="py-2 px-3 border-b border-gray-300 w-[12%] min-w-[90px] text-center">장소</th>
-                    <th className="py-2 px-3 border-b border-gray-300 w-[26%] min-w-[220px] text-center">비고</th>
-                    <th className="py-2 px-1 border-b border-gray-300 w-8 text-center" title="링크"><Link2 size={14} className="inline text-gray-400"/></th>
+                    <th className="hidden md:table-cell py-2 px-3 border-b border-gray-300 w-24 text-center whitespace-nowrap">담당자</th>
+                    <th className="hidden md:table-cell py-2 px-3 border-b border-gray-300 w-[12%] min-w-[90px] text-center">장소</th>
+                    <th className="hidden md:table-cell py-2 px-3 border-b border-gray-300 w-[26%] min-w-[220px] text-center">비고</th>
+                    <th className="hidden md:table-cell py-2 px-1 border-b border-gray-300 w-8 text-center" title="링크"><Link2 size={14} className="inline text-gray-400"/></th>
                     <th className="py-2 px-2 border-b border-gray-300 w-20 text-center whitespace-nowrap">관리</th>
                   </tr>
                 </thead>
@@ -2400,7 +2409,7 @@ ${t}`;
                           </button>
                         </td>
                         <td className={`py-1.5 px-2 text-center whitespace-nowrap ${dayName === '일' ? 'text-red-500' : dayName === '토' ? 'text-blue-500' : ''}`}>{dayName}</td>
-                        <td className="py-1.5 px-3 text-center"><div className="w-28 mx-auto break-all whitespace-normal leading-tight">{ev.time}</div></td>
+                        <td className="py-1.5 px-3 text-center"><div className="w-14 md:w-28 mx-auto break-all whitespace-normal leading-tight">{ev.time}</div></td>
                         <td className="py-1.5 px-2 text-center whitespace-nowrap"><DeptBadge name={ev.department} map={deptMap} /></td>
                         <td className="py-1.5 px-4">
                           <div className="flex items-center">
@@ -2408,13 +2417,13 @@ ${t}`;
                             <span>{ev.activity}</span>
                           </div>
                         </td>
-                        <td className="py-1.5 px-3 text-gray-600 whitespace-nowrap text-center">{ev.manager}</td>
-                        <td className="py-1.5 px-3 text-gray-600 text-center break-words leading-snug">{ev.location}</td>
-                        <td className="py-1.5 px-3 text-gray-500 text-[11px] text-center break-words leading-snug">{ev.note}</td>
-                        <td className="py-1.5 px-1 text-center"><LinkMark link={ev.link} /></td>
+                        <td className="hidden md:table-cell py-1.5 px-3 text-gray-600 whitespace-nowrap text-center">{ev.manager}</td>
+                        <td className="hidden md:table-cell py-1.5 px-3 text-gray-600 text-center break-words leading-snug">{ev.location}</td>
+                        <td className="hidden md:table-cell py-1.5 px-3 text-gray-500 text-[11px] text-center break-words leading-snug">{ev.note}</td>
+                        <td className="hidden md:table-cell py-1.5 px-1 text-center"><LinkMark link={ev.link} /></td>
                         <td className="py-1.5 px-2 text-center whitespace-nowrap">
                           <div className="flex justify-center space-x-1.5 action-btn">
-                            <button onClick={(e) => { e.stopPropagation(); openGcal(ev); }} className="text-gray-400 hover:text-green-600" title="내 구글 캘린더에 추가"><CalendarPlus size={16}/></button>
+                            <button onClick={(e) => { e.stopPropagation(); openGcal(ev); }} className="hidden md:inline-block text-gray-400 hover:text-green-600" title="내 구글 캘린더에 추가"><CalendarPlus size={16}/></button>
                             <button onClick={(e) => { e.stopPropagation(); startEdit(ev); }} className="text-gray-400 hover:text-blue-600" title="수정"><Edit2 size={16}/></button>
                             <button onClick={(e) => { e.stopPropagation(); promptDelete(ev); }} className="text-gray-400 hover:text-red-600" title="삭제"><Trash2 size={16}/></button>
                           </div>
@@ -2446,7 +2455,7 @@ ${t}`;
                           <td className="py-1.5 px-4 text-gray-500">
                             {holidayName ? <span className="text-red-500 font-semibold">{holidayName}</span> : <span className="opacity-0 group-hover:opacity-100 text-xs text-blue-400">+ 클릭하여 일정 추가</span>}
                           </td>
-                          <td className="py-1.5 px-3 whitespace-nowrap"></td><td className="py-1.5 px-3"></td><td className="py-1.5 px-3"></td><td className="py-1.5 px-1"></td><td className="py-1.5 px-2 whitespace-nowrap"></td>
+                          <td className="hidden md:table-cell py-1.5 px-3 whitespace-nowrap"></td><td className="hidden md:table-cell py-1.5 px-3"></td><td className="hidden md:table-cell py-1.5 px-3"></td><td className="hidden md:table-cell py-1.5 px-1"></td><td className="py-1.5 px-2 whitespace-nowrap"></td>
                         </tr>
                       );
                     }
@@ -2467,22 +2476,22 @@ ${t}`;
                             </>
                           ) : null}
                           
-                          <td className="py-1.5 px-3 text-center"><div className="w-28 mx-auto break-all whitespace-normal leading-tight">{ev.time}</div></td>
+                          <td className="py-1.5 px-3 text-center"><div className="w-14 md:w-28 mx-auto break-all whitespace-normal leading-tight">{ev.time}</div></td>
                           <td className="py-1.5 px-2 text-center whitespace-nowrap"><DeptBadge name={ev.department} map={deptMap} /></td>
                           <td className="py-1.5 px-4">
                             <div className="flex items-center">
                               {ev.isImportant && <Star size={14} className="mr-1.5 text-yellow-500 fill-current shrink-0" />}
                               {holidayName && idx === 0 && <span className="mr-2 text-red-500 whitespace-nowrap">[{holidayName}]</span>}
-                              <span>{ev.activity}</span>
+                              <span>{ev.activity}{ev.location && <span className="md:hidden text-gray-500 text-[11px] font-normal ml-1">({ev.location})</span>}<span className="md:hidden ml-1 align-middle"><LinkMark link={ev.link} /></span></span>
                             </div>
                           </td>
-                          <td className="py-1.5 px-3 text-gray-600 whitespace-nowrap text-center">{ev.manager}</td>
-                          <td className="py-1.5 px-3 text-gray-600 text-center break-words leading-snug">{ev.location}</td>
-                          <td className="py-1.5 px-3 text-gray-500 text-[11px] text-center break-words leading-snug">{ev.note}</td>
-                        <td className="py-1.5 px-1 text-center"><LinkMark link={ev.link} /></td>
+                          <td className="hidden md:table-cell py-1.5 px-3 text-gray-600 whitespace-nowrap text-center">{ev.manager}</td>
+                          <td className="hidden md:table-cell py-1.5 px-3 text-gray-600 text-center break-words leading-snug">{ev.location}</td>
+                          <td className="hidden md:table-cell py-1.5 px-3 text-gray-500 text-[11px] text-center break-words leading-snug">{ev.note}</td>
+                        <td className="hidden md:table-cell py-1.5 px-1 text-center"><LinkMark link={ev.link} /></td>
                           <td className="py-1.5 px-2 text-center whitespace-nowrap">
                             <div className="flex justify-center space-x-1.5 action-btn">
-                              <button onClick={(e) => { e.stopPropagation(); openGcal(ev); }} className="text-gray-400 hover:text-green-600" title="내 구글 캘린더에 추가"><CalendarPlus size={16}/></button>
+                              <button onClick={(e) => { e.stopPropagation(); openGcal(ev); }} className="hidden md:inline-block text-gray-400 hover:text-green-600" title="내 구글 캘린더에 추가"><CalendarPlus size={16}/></button>
                             <button onClick={(e) => { e.stopPropagation(); startEdit(ev); }} className="text-gray-400 hover:text-blue-600" title="수정"><Edit2 size={16}/></button>
                               <button onClick={(e) => { e.stopPropagation(); promptDelete(ev); }} className="text-gray-400 hover:text-red-600" title="삭제"><Trash2 size={16}/></button>
                             </div>
@@ -2725,7 +2734,7 @@ ${t}`;
       const step = n => { let o = off + n; const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + o); if (d.getDay() === 6) o += n > 0 ? 2 : -1; else if (d.getDay() === 0) o += n > 0 ? 1 : -2; setOff(o); };
       const m = st.by && st.by[mealYmd(day)];
       return (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-3 py-2 max-h-40 md:max-h-none md:h-[108px] flex flex-col min-w-0">
+        <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-3 py-1.5 md:py-2 max-h-[82px] md:max-h-none md:h-[108px] flex flex-col min-w-0">
           <h2 className="text-sm font-bold text-gray-800 flex items-center mb-1 shrink-0 gap-1">
             <span className="whitespace-nowrap" title={m && m.cal ? m.cal : undefined}>{off === 0 ? '오늘의 급식' : (day.getMonth() + 1) + '/' + day.getDate() + '(' + '일월화수목금토'[day.getDay()] + ') 급식'}</span>
             <span className="ml-auto flex items-center shrink-0 text-gray-400">
@@ -2736,7 +2745,7 @@ ${t}`;
           </h2>
           <div className="flex-1 min-h-0 flex items-center gap-2">
             <span className="hidden lg:block"><RiceArt /></span>
-            <div className="flex-1 min-w-0 max-h-full overflow-y-auto text-[15px] leading-[22px] font-medium text-gray-800">
+            <div className="flex-1 min-w-0 max-h-full overflow-y-auto text-[13px] leading-[19px] md:text-[15px] md:leading-[22px] font-medium text-gray-800">
               {st.loading ? <p className="text-gray-500 italic">불러오는 중…</p>
                 : st.error ? <p className="text-gray-500" title={st.error}>급식을 불러오지 못했습니다.<br /><span className="text-[11px]">{st.error}</span></p>
                 : m ? <p title={m.cal || undefined} className="flex flex-wrap gap-x-1.5">{m.dishes.map((x, i) => <span key={i} className="whitespace-nowrap">{x}{i < m.dishes.length - 1 ? ' ·' : ''}</span>)}</p>
@@ -2764,7 +2773,7 @@ ${t}`;
       };
       const remove = async () => { try { await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'school_notices', edit.id)); setEdit(null); showToast('전달사항을 지웠습니다.'); } catch (e) { console.error(e); showToast('지우지 못했습니다.', 'error'); } };
       return (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-3 py-2 max-h-40 md:max-h-none md:h-[108px] flex flex-col min-w-0">
+        <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-3 py-1.5 md:py-2 max-h-[82px] md:max-h-none md:h-[108px] flex flex-col min-w-0">
           <h2 className="text-sm font-bold text-gray-800 flex items-center mb-1 shrink-0">
             <Megaphone size={17} className="mr-1.5 text-blue-600 shrink-0" /><span>전달사항</span>
             <button onClick={() => setEdit({ dept: '', text: '', link: '', until: plus7() })} className="ml-auto flex items-center justify-center w-6 h-6 rounded-md border border-blue-200 text-blue-600 hover:bg-blue-50" title="전달사항 쓰기"><Plus size={15} /></button>
