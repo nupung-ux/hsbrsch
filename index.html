@@ -16,6 +16,7 @@
       "imports": {
         "react": "https://esm.sh/react@18",
         "react/jsx-runtime": "https://esm.sh/react@18/jsx-runtime",
+        "react-dom": "https://esm.sh/react-dom@18",
         "react-dom/client": "https://esm.sh/react-dom@18/client",
         "lucide-react": "https://esm.sh/lucide-react@0.344.0?deps=react@18,react-dom@18",
         "firebase/app": "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js",
@@ -40,6 +41,7 @@
     // --- 1. 라이브러리 및 아이콘 불러오기 ---
     import React, { useState, useEffect, useMemo, useRef } from 'react';
     import { createRoot } from 'react-dom/client';
+    import { createPortal } from 'react-dom';
     import { Calendar, Clock, MapPin, User, FileText, Download, Star, Edit2, Trash2, ChevronLeft, ChevronRight, AlertCircle, CheckCircle2, Plus, X, Settings, ArrowUp, ArrowDown, RotateCcw, Lock, KeyRound, Printer, ZoomIn, ZoomOut, Search, Upload, Database, ChevronUp, ChevronDown, RefreshCw, Sheet, Link2, Sparkles, LayoutGrid, List, CalendarPlus, Megaphone } from 'lucide-react';
     import { initializeApp } from 'firebase/app';
     import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'firebase/auth';
@@ -2776,7 +2778,7 @@ ${t}`;
                 <span className="truncate min-w-0">{n.text}</span>{n.link && <a href={/^[a-z][a-z0-9+.-]*:\/\//i.test(n.link.trim()) || /^mailto:/i.test(n.link.trim()) ? n.link.trim() : 'https://' + n.link.trim()} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} title={'링크 열기: ' + n.link} className="shrink-0 text-blue-600 hover:text-blue-800 inline-flex align-middle"><Link2 size={14} /></a>}
               </li>))}</ul> : <p className="text-[13px] text-gray-500 mt-1">등록된 전달사항이 없습니다.</p>}
           </div>
-          {edit && (
+          {edit && createPortal(
             <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onMouseDown={e => { if (e.target === e.currentTarget) setEdit(null); }}>
               <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-5">
                 <h3 className="text-lg font-bold mb-3">{edit.id ? '전달사항 고치기' : '전달사항 쓰기'}</h3>
@@ -2800,7 +2802,7 @@ ${t}`;
                 </div>
               </div>
             </div>
-          )}
+          , document.body)}
         </div>
       );
     }
