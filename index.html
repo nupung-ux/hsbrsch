@@ -2498,10 +2498,10 @@ ${t}`;
             <div className="fixed inset-0 bg-black/40 z-30 md:hidden" onClick={() => setIsFormOpen(false)}></div>
           )}
 
-          <div className={`${isFormOpen ? 'flex' : 'hidden'} md:flex fixed md:static inset-y-0 right-0 w-[92%] max-w-md md:w-1/3 md:max-w-none bg-[#18243f] shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.15)] z-40 flex-col h-full border-l border-[#0f1830]`}>
-            <div className="px-4 py-2 border-b border-[#0f1830] bg-[#141e36] flex justify-between items-center shrink-0">
-              <h2 className="text-base font-bold text-white flex items-center">
-                {isEditing ? <Edit2 className="mr-2 text-[#ffd24d]" size={20} /> : <FileText className="mr-2 text-[#ffd24d]" size={20} />}
+          <div className={`${isFormOpen ? 'flex' : 'hidden'} md:flex fixed md:static inset-y-0 right-0 w-[92%] max-w-md md:w-1/3 md:max-w-none bg-[#FFF9E0] shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.05)] z-40 flex-col h-full border-l border-yellow-200`}>
+            <div className="px-4 py-2 border-b border-yellow-200 bg-[#FFF3C4] flex justify-between items-center shrink-0">
+              <h2 className="text-base font-bold text-gray-800 flex items-center">
+                {isEditing ? <Edit2 className="mr-2 text-blue-600" size={20} /> : <FileText className="mr-2 text-blue-600" size={20} />}
                 {isEditing ? '일정 수정' : '새 일정 등록'}
               </h2>
               <div className="flex items-center gap-3">
@@ -2511,13 +2511,13 @@ ${t}`;
                 {isEditing && (
                   <span className="flex items-center gap-1">
                     <button type="button" onClick={() => openGcal(formData)} className="text-sm px-2.5 py-1 rounded border border-green-300 bg-green-50 text-green-700 hover:bg-green-100 flex items-center gap-1" title="이 일정을 내 구글 캘린더에 추가 (새 창에서 [저장]만 누르면 됩니다)"><CalendarPlus size={14}/> 구글 캘린더</button>
-                    <button type="button" onClick={setGcalSrc} className="p-1 text-slate-300 hover:text-white" title="일정을 넣을 구글 캘린더 지정 (이 컴퓨터에 기억)"><Settings size={14}/></button>
+                    <button type="button" onClick={setGcalSrc} className="p-1 text-gray-400 hover:text-gray-700" title="일정을 넣을 구글 캘린더 지정 (이 컴퓨터에 기억)"><Settings size={14}/></button>
                   </span>
                 )}
                 {isEditing && (
-                  <button onClick={resetForm} className="text-sm text-slate-300 hover:text-white underline">취소</button>
+                  <button onClick={resetForm} className="text-sm text-gray-500 hover:text-gray-700 underline">취소</button>
                 )}
-                <button onClick={() => setIsFormOpen(false)} className="md:hidden p-1 text-slate-300 hover:text-white hover:bg-slate-600 rounded" title="닫기">
+                <button onClick={() => setIsFormOpen(false)} className="md:hidden p-1 text-gray-500 hover:text-gray-800 hover:bg-gray-200 rounded" title="닫기">
                   <X size={20} />
                 </button>
               </div>
@@ -2525,15 +2525,15 @@ ${t}`;
 
             <div className="px-4 py-2.5 overflow-y-auto flex-1">
               <form onSubmit={saveEvent} className="space-y-2">
-                <div className="bg-[#1d2b4a] px-2.5 py-2 rounded-xl border border-[#2b3b63] space-y-1.5">
+                <div className="bg-[#FFF3C4] px-2.5 py-2 rounded-lg border border-yellow-200 space-y-1.5">
                   <div>
-                    <label className="block text-xs font-bold text-[#ffd24d] mb-0.5">날짜 <span className="text-red-300">*</span></label>
+                    <label className="block text-xs font-semibold text-gray-700 mb-0.5">날짜 <span className="text-red-500">*</span></label>
                     <div className="flex items-center space-x-2">
-                      <input type="date" name="date" value={formData.date} onChange={handleInputChange} required className="flex-1 min-w-0 px-2 py-1.5 border border-[#3a4d7a] bg-[#273860] text-white placeholder-slate-400 [color-scheme:dark] rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                      <input type="date" name="date" value={formData.date} onChange={handleInputChange} required className="flex-1 min-w-0 px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
                       {formData.isRepeating && (
                         <>
-                          <span className="text-slate-300">~</span>
-                          <input type="date" name="endDate" value={formData.endDate} onChange={handleInputChange} required className="flex-1 min-w-0 px-2 py-1.5 border border-[#3a4d7a] bg-[#273860] text-white placeholder-slate-400 [color-scheme:dark] rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                          <span className="text-gray-500">~</span>
+                          <input type="date" name="endDate" value={formData.endDate} onChange={handleInputChange} required className="flex-1 min-w-0 px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
                         </>
                       )}
                     </div>
@@ -2543,14 +2543,14 @@ ${t}`;
                     <div>
                       <label className="flex items-center space-x-2 cursor-pointer">
                         <input type="checkbox" name="isRepeating" checked={formData.isRepeating} onChange={handleInputChange} className="rounded text-blue-600 focus:ring-blue-500" />
-                        <span className="text-xs font-medium text-slate-100">반복 일정 <span className="font-normal text-slate-300">(기간과 요일을 고르세요. 요일을 안 고르면 매일)</span></span>
+                        <span className="text-xs font-medium text-gray-700">반복 일정 <span className="font-normal text-gray-400">(기간과 요일을 고르세요. 요일을 안 고르면 매일)</span></span>
                       </label>
                       
                       {formData.isRepeating && (
                         <div className="space-y-1.5 mt-1.5 px-1">
                           <label className="flex items-center space-x-2 cursor-pointer">
                             <input type="checkbox" name="excludeWeekends" checked={formData.excludeWeekends} onChange={handleInputChange} className="rounded text-red-500 focus:ring-red-500" />
-                            <span className="text-sm font-medium text-red-300">주말(토, 일) 제외</span>
+                            <span className="text-sm font-medium text-red-600">주말(토, 일) 제외</span>
                           </label>
                           <div className="flex justify-between">
                             {WEEKDAYS.map((day, idx) => (
@@ -2561,10 +2561,10 @@ ${t}`;
                                 disabled={formData.excludeWeekends && (idx === 0 || idx === 6)}
                                 className={`w-7 h-7 rounded-full text-xs font-medium flex items-center justify-center transition-colors ${
                                   formData.excludeWeekends && (idx === 0 || idx === 6)
-                                    ? 'bg-[#1d2b4a] text-slate-500 cursor-not-allowed border border-[#2b3b63]'
+                                    ? 'bg-gray-100 text-gray-300 cursor-not-allowed border border-gray-200'
                                     : formData.repeatDays.includes(idx) 
-                                      ? 'bg-[#3a6fd8] text-white shadow-md' 
-                                      : 'bg-[#273860] border border-[#3a4d7a] text-slate-200 hover:bg-[#31467a]'
+                                      ? 'bg-blue-600 text-white shadow-md' 
+                                      : 'bg-white border border-gray-300 text-gray-600 hover:bg-gray-100'
                                 }`}
                               >
                                 {day}
@@ -2579,9 +2579,9 @@ ${t}`;
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-bold text-[#ffd24d]">부서 <span className="text-red-300">*</span></label>
+                    <label className="block text-xs font-semibold text-gray-700">부서 <span className="text-red-500">*</span></label>
                     {formData.department && (
-                      <button type="button" onClick={() => setFormData(prev => ({ ...prev, department: '' }))} className="text-xs text-slate-300 hover:text-white underline">
+                      <button type="button" onClick={() => setFormData(prev => ({ ...prev, department: '' }))} className="text-xs text-gray-500 hover:text-gray-700 underline">
                         선택 해제
                       </button>
                     )}
@@ -2596,12 +2596,12 @@ ${t}`;
                           onClick={() => toggleDepartment(d.name)}
                           className={`px-2 py-0.5 rounded-full text-xs font-semibold border transition-all ${
                             selected
-                              ? 'ring-2 ring-offset-1 ring-offset-[#18243f] ring-[#ffd24d] shadow-sm scale-105'
+                              ? 'ring-2 ring-offset-1 ring-blue-500 shadow-sm scale-105'
                               : 'hover:bg-gray-100'
                           }`}
                           style={selected
                             ? { backgroundColor: d.bg, color: d.text, borderColor: d.border || shadeColor(d.bg) }
-                            : { backgroundColor: '#273860', color: '#cbd5e1', borderColor: '#3a4d7a' }}
+                            : { backgroundColor: '#fff', color: '#6b7280', borderColor: '#d1d5db' }}
                           title={selected ? '선택됨 (다시 누르면 해제)' : '누르면 선택'}
                         >
                           {d.name}
@@ -2612,47 +2612,47 @@ ${t}`;
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#ffd24d] mb-0.5">교육활동내용 <span className="text-red-300">*</span></label>
-                  <input type="text" name="activity" value={formData.activity} onChange={handleInputChange} required placeholder="예: 1학기 학부모 총회" className="w-full px-2 py-1.5 border border-[#3a4d7a] bg-[#273860] text-white placeholder-slate-400 [color-scheme:dark] rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                  <label className="block text-xs font-semibold text-gray-700 mb-0.5">교육활동내용 <span className="text-red-500">*</span></label>
+                  <input type="text" name="activity" value={formData.activity} onChange={handleInputChange} required placeholder="예: 1학기 학부모 총회" className="w-full px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="block text-xs font-bold text-[#ffd24d] mb-0.5 flex items-center"><Clock size={14} className="mr-1"/> 시간</label>
-                    <input type="text" name="time" value={formData.time} onChange={handleInputChange} placeholder="예: 14:00~16:00" className="w-full px-2 py-1.5 border border-[#3a4d7a] bg-[#273860] text-white placeholder-slate-400 [color-scheme:dark] rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                    <label className="block text-xs font-medium text-gray-700 mb-0.5 flex items-center"><Clock size={14} className="mr-1"/> 시간</label>
+                    <input type="text" name="time" value={formData.time} onChange={handleInputChange} placeholder="예: 14:00~16:00" className="w-full px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-[#ffd24d] mb-0.5 flex items-center"><User size={14} className="mr-1"/> 담당자</label>
-                    <input type="text" name="manager" value={formData.manager} onChange={handleInputChange} placeholder="예: 교무부장" className="w-full px-2 py-1.5 border border-[#3a4d7a] bg-[#273860] text-white placeholder-slate-400 [color-scheme:dark] rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                    <label className="block text-xs font-medium text-gray-700 mb-0.5 flex items-center"><User size={14} className="mr-1"/> 담당자</label>
+                    <input type="text" name="manager" value={formData.manager} onChange={handleInputChange} placeholder="예: 교무부장" className="w-full px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
                   </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#ffd24d] mb-0.5 flex items-center"><MapPin size={14} className="mr-1"/> 장소</label>
-                  <input type="text" name="location" value={formData.location} onChange={handleInputChange} placeholder="예: 시청각실" className="w-full px-2 py-1.5 border border-[#3a4d7a] bg-[#273860] text-white placeholder-slate-400 [color-scheme:dark] rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                  <label className="block text-xs font-medium text-gray-700 mb-0.5 flex items-center"><MapPin size={14} className="mr-1"/> 장소</label>
+                  <input type="text" name="location" value={formData.location} onChange={handleInputChange} placeholder="예: 시청각실" className="w-full px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
                 </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#ffd24d] mb-0.5">비고</label>
-                  <textarea name="note" value={formData.note} onChange={handleInputChange} rows="2" placeholder="추가 전달사항" className="w-full px-2 py-1.5 border border-[#3a4d7a] bg-[#273860] text-white placeholder-slate-400 [color-scheme:dark] rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm resize-none"></textarea>
+                  <label className="block text-xs font-medium text-gray-700 mb-0.5">비고</label>
+                  <textarea name="note" value={formData.note} onChange={handleInputChange} rows="2" placeholder="추가 전달사항" className="w-full px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm resize-none"></textarea>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#ffd24d] mb-0.5 flex items-center"><Link2 size={14} className="mr-1"/> 링크 <span className="ml-1 text-xs font-normal text-slate-300">(선택)</span></label>
-                  <input type="text" name="link" value={formData.link || ''} onChange={handleInputChange} placeholder="예: https://docs.google.com/... " title="링크가 있으면 일정표의 비고 오른쪽에 표시가 나오고, 누르면 새 창으로 열립니다." className="w-full px-2 py-1.5 border border-[#3a4d7a] bg-[#273860] text-white placeholder-slate-400 [color-scheme:dark] rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                  <label className="block text-xs font-medium text-gray-700 mb-0.5 flex items-center"><Link2 size={14} className="mr-1"/> 링크 <span className="ml-1 text-xs font-normal text-gray-400">(선택)</span></label>
+                  <input type="text" name="link" value={formData.link || ''} onChange={handleInputChange} placeholder="예: https://docs.google.com/... " title="링크가 있으면 일정표의 비고 오른쪽에 표시가 나오고, 누르면 새 창으로 열립니다." className="w-full px-2 py-1.5 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
                 </div>
 
                 <div className="flex items-stretch gap-2 pt-1">
-                <div className="bg-[#1d2b4a] px-2.5 py-1.5 rounded-lg border border-[#2b3b63] flex items-center shrink-0">
+                <div className="bg-yellow-50 px-2.5 py-1.5 rounded border border-yellow-200 flex items-center shrink-0">
                   <label className="flex items-center space-x-2 cursor-pointer">
                     <input type="checkbox" name="isImportant" checked={formData.isImportant} onChange={handleInputChange} className="rounded text-yellow-500 focus:ring-yellow-500 w-4 h-4" />
-                    <span className="text-sm font-bold text-[#ffd24d] flex items-center whitespace-nowrap">
+                    <span className="text-sm font-bold text-yellow-800 flex items-center whitespace-nowrap">
                       <Star size={15} className="mr-1 fill-current" /> 중요
                     </span>
                   </label>
                 </div>
 
                 <div className="flex-1">
-                  <button type="submit" className="w-full bg-[#3a6fd8] hover:bg-[#2f5fc4] text-white font-bold py-2 px-4 rounded-lg shadow transition-colors flex justify-center items-center">
+                  <button type="submit" className="w-full bg-[#2563EB] hover:bg-blue-700 text-white font-bold py-2 px-4 rounded shadow transition-colors flex justify-center items-center">
                     {isEditing ? '변경사항 저장' : '일정 등록하기'}
                   </button>
                 </div>
