@@ -1480,6 +1480,7 @@ ${t}`;
       };
 
       const handleRowClick = (dateStr) => {
+        if (window.matchMedia('(max-width: 767px)').matches) return; // 휴대폰에서는 날짜 줄을 눌러도 등록 칸을 열지 않는다 (+ 단추로만)
         if (isEditing) {
           if (!window.confirm('지금 수정 중인 일정이 있습니다. 수정을 취소하고 이 날짜에 새 일정을 만들까요?')) return;
           setIsEditing(false); setEditingId(null);
@@ -2668,9 +2669,10 @@ ${t}`;
           {!isFormOpen && (
             <button
               onClick={() => { resetForm(); setIsFormOpen(true); }}
-              className="md:hidden fixed bottom-5 right-5 z-30 flex items-center gap-1.5 bg-[#2563EB] hover:bg-blue-700 text-white font-bold pl-4 pr-5 py-3.5 rounded-full shadow-lg active:scale-95 transition-transform"
+              aria-label="새 일정 등록" title="새 일정 등록"
+              className="md:hidden fixed bottom-5 right-5 z-30 flex items-center justify-center w-14 h-14 bg-[#2563EB] hover:bg-blue-700 text-white rounded-full shadow-lg active:scale-95 transition-transform"
             >
-              <Plus size={20} /> 새 일정
+              <Plus size={28} />
             </button>
           )}
         </div>
