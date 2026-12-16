@@ -641,7 +641,7 @@ ${t}`;
         setZoom(1);
         try { window.localStorage.setItem('schedule_zoom', '1'); } catch (e) { /* 무시 */ }
       };
-      const hasScrolledRef = useRef(false);
+      const hasScrolledRef = useRef(false); const eventsScrolledRef = useRef(false);
       
       const initialFormState = {
         date: formatDate(new Date()),
@@ -816,9 +816,7 @@ ${t}`;
         setCurrentMonth(new Date(d.getFullYear(), d.getMonth(), 1));
         setSearchQuery('');
         setTimeout(() => {
-          const row = document.getElementById(`row-${dateStr}`);
-          const container = row && row.closest('.overflow-auto, .overflow-y-auto');
-          if (row && container) container.scrollTo({ top: row.offsetTop * zoomRef.current - 140, behavior: 'smooth' });
+          scrollToDate(dateStr, true);
         }, 150);
       };
 
@@ -1836,29 +1834,29 @@ ${t}`;
         });
       };
 
+      // 일정표를 그 날짜 줄이 맨 위(고정된 머리 줄 바로 아래)에 오도록 옮긴다. 화면 실제 위치를 재서 옮기므로 확대 비율이나 위쪽 칸 높이가 달라도 맞는다.
+      const scrollToDate = (dateStr, smooth) => {
+        const row = document.getElementById(`row-${dateStr}`); if (!row) return false;
+        const container = row.closest('.overflow-auto, .overflow-y-auto'); if (!container) { row.scrollIntoView({ block: 'start' }); return true; }
+        const thead = container.querySelector('thead');
+        const stuck = [...container.children].filter(c => getComputedStyle(c).position === 'sticky').reduce((h, c) => h + c.getBoundingClientRect().height, 0) + (thead ? thead.getBoundingClientRect().height : 0);
+        const delta = row.getBoundingClientRect().top - container.getBoundingClientRect().top - stuck - 2;
+        if (Math.abs(delta) > 3) container.scrollTo({ top: container.scrollTop + delta, behavior: smooth ? 'smooth' : 'auto' });
+        return true;
+      };
       const goToToday = () => {
         setCurrentMonth(new Date());
-        setTimeout(() => {
-          const todayRow = document.getElementById(`row-${todayStr}`);
-          if (todayRow) {
-            const container = todayRow.closest('.overflow-auto, .overflow-y-auto');
-            if (container) {
-              container.scrollTo({
-                top: todayRow.offsetTop * zoomRef.current - 140,
-                behavior: 'smooth'
-              });
-            } else {
-              todayRow.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
-          }
-        }, 100);
+        // 화면이 다 그려진 뒤 위치가 조금씩 바뀔 수 있어 몇 번 다시 맞춘다
+        [120, 500, 1200].forEach((ms, i) => setTimeout(() => scrollToDate(todayStr, i === 0), ms));
       };
 
       useEffect(() => {
-        if (!hasScrolledRef.current && events.length > 0) {
-          setTimeout(goToToday, 100);
-          hasScrolledRef.current = true; 
-        }
+        if (hasScrolledRef.current || !user) return;
+        hasScrolledRef.current = true;
+        goToToday();
+      }, [user]);
+      useEffect(() => { // 일정이 처음 들어오면 줄 높이가 바뀌므로 한 번 더 맞춘다
+        if (events.length > 0 && !eventsScrolledRef.current) { eventsScrolledRef.current = true; [150, 700].forEach(ms => setTimeout(() => scrollToDate(todayStr, false), ms)); }
       }, [events]);
 
       useEffect(() => {
