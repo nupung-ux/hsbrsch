@@ -2736,10 +2736,10 @@ ${t}`;
           </h2>
           <div className="flex-1 min-h-0 flex items-center gap-2">
             <span className="hidden lg:block"><RiceArt /></span>
-            <div className="flex-1 min-w-0 max-h-full overflow-y-auto text-[13px] leading-[19px] text-gray-800">
+            <div className="flex-1 min-w-0 max-h-full overflow-y-auto text-[15px] leading-[22px] font-medium text-gray-800">
               {st.loading ? <p className="text-gray-500 italic">불러오는 중…</p>
                 : st.error ? <p className="text-gray-500" title={st.error}>급식을 불러오지 못했습니다.<br /><span className="text-[11px]">{st.error}</span></p>
-                : m ? <p title={m.cal || undefined}>{m.dishes.join(' · ')}</p>
+                : m ? <p title={m.cal || undefined} className="flex flex-wrap gap-x-1.5">{m.dishes.map((x, i) => <span key={i} className="whitespace-nowrap">{x}{i < m.dishes.length - 1 ? ' ·' : ''}</span>)}</p>
                 : <p className="text-gray-500 italic">급식이 없는 날입니다.</p>}
             </div>
           </div>
