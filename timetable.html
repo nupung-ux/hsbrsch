@@ -465,7 +465,7 @@ const yearUrl = y => { const p = new URLSearchParams(location.search); y ? p.set
 if (ARCH) document.title = `[${ARCH}학년도 보관] ${document.title}`;
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v16.7';
+const VERSION = 'v16.8';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -837,6 +837,8 @@ function App() {
   const [sepOpen, setSepOpenState] = useState(() => { try { return sessionStorage.getItem('tt_sep_open')==='1'; } catch { return false; } }); // 브라우저 탭을 닫기 전까지 유지
   const setSepOpen = v => { setSepOpenState(v); try { v ? sessionStorage.setItem('tt_sep_open','1') : sessionStorage.removeItem('tt_sep_open'); } catch {} };
   const [adminOn, setAdminOn] = useState(false);
+  const [hoursPlan, setHoursPlan] = useState(null); // 교육과정 시수 편제표
+  const uploadHoursPlan = async (file) => { try { const p = await parseHoursHwpx(file); const gs = Object.keys(p.byGrade).sort(); if (!gs.length) { toast('시수 편제표를 읽지 못했습니다. 스쿨마스터 「교육과정 시수 편제」 hwpx 파일인지 확인해 주세요.', true); return; } await setDoc(sref('hours'), { ...p, file: file.name, updatedAt: nowIso(), updatedBy: editorName() }); log('settings', `시수 편제표 올림 (${gs.join(', ')}학년)`); toast(`시수 편제표를 적용했습니다 (${gs.join(', ')}학년).`); } catch (e) { console.error(e); toast('시수 편제표를 읽는 중 오류가 났습니다: ' + (e.message || e), true); } };
   const [settingsOpen, setSettingsOpen] = useState(false); // 설정 창 (톱니바퀴)
   const wantSettings = useRef(false); // 관리자 암호를 맞히면 바로 설정 창을 연다
   const [mealOpen, setMealOpen] = useState(false);
@@ -863,6 +865,7 @@ function App() {
     const un = [
       onSnapshot(sref('year'), s => { setYearExists(s.exists()); setYear(s.exists() ? s.data() : { year: new Date().getFullYear(), domain: CFG.domain || '', grades: {1:0,2:0,3:0,4:0,5:0,6:0}, kinder: 0, semesters: {} }); }),
       onSnapshot(sref('teachers'), s => setTeachers(s.exists() ? (s.data().list||[]) : [])),
+      onSnapshot(sref('hours'), s => setHoursPlan(s.exists() ? s.data() : null)),
       onSnapshot(sref('roles'), s => setRoles(s.exists() ? (s.data().byEmail||{}) : {})),
       onSnapshot(sref('admin'), s => setAdminHash(s.exists() ? s.data().passwordHash : null)),
       onSnapshot(sref('sepauth'), s => { setSepHash(s.exists() ? (s.data().passwordHash || null) : null); setSepOn(s.exists() ? s.data().enabled !== false : true); }),
@@ -1206,7 +1209,7 @@ function App() {
     for (const c of cols) { const old = await getDocs(query(tcol(c))); for (const d of old.docs) await deleteDoc(d.ref); }
     let n = 0;
     for (const c of cols) { const snap = await getDocs(query(cref(c))); for (const d of snap.docs) { await setDoc(tdoc(c, d.id), d.data()); n++; } }
-    for (const id of ['year','teachers','roles','admin','sepauth','subauth']) { const d = await getDoc(sref(id)); if (d.exists()) { const v = d.data(); if (id==='year') v.calendarTarget = 'test'; await setDoc(tdoc('settings', id), v); } }
+    for (const id of ['year','teachers','roles','admin','sepauth','subauth','hours']) { const d = await getDoc(sref(id)); if (d.exists()) { const v = d.data(); if (id==='year') v.calendarTarget = 'test'; await setDoc(tdoc('settings', id), v); } }
     const years = [...archives.filter(a => a.year !== yv), { year: yv, at: nowIso(), by: editorName(), docs: n }].sort((a,b)=>b.year-a.year);
     await setDoc(doc(db, 'artifacts', LIVE_APP_ID, 'public', 'data', 'settings', 'archives'), { years });
     log('archive', `${yv}학년도 자료 보관 (문서 ${n}개)`);
@@ -1309,7 +1312,7 @@ function App() {
       <span className="hint" style={{fontSize:12,whiteSpace:'nowrap'}}>made by 너펑이 · {VERSION}</span>
     </div>
 
-    {tab==='class' && <ClassView key={'c'+homeKey} defaultCid={myRole?.classId} myTeacherId={myRole?.type==='전담' ? myRole.teacherId : null} memos={memos} saveMemo={saveMemo} requestMoveLecture={requestMoveLecture} {...{ year, classList, teachers, ctt, lessons, lectures, canEditClass, requestMove, onUpload, toast, addLesson, askRepeat, addLessonKeys, deleteLesson, setModal, askText, saveClassWeekNote, markEvent, unmarkEvent, requestMoveEvent, createBlank }} />}
+    {tab==='class' && <ClassView key={'c'+homeKey} hoursPlan={hoursPlan} uploadHoursPlan={uploadHoursPlan} defaultCid={myRole?.classId} myTeacherId={myRole?.type==='전담' ? myRole.teacherId : null} memos={memos} saveMemo={saveMemo} requestMoveLecture={requestMoveLecture} {...{ year, classList, teachers, ctt, lessons, lectures, canEditClass, requestMove, onUpload, toast, addLesson, askRepeat, addLessonKeys, deleteLesson, setModal, askText, saveClassWeekNote, markEvent, unmarkEvent, requestMoveEvent, createBlank }} />}
     {tab==='teacher' && <TeacherView key={'t'+homeKey} defaultTid={myRole?.teacherId} memos={memos} saveMemo={saveMemo} myClassId={myRole?.type==='담임' ? myRole.classId : null} onSelfEdit={tid=>setModal({type:'teacherSelf', teacherId:tid})} setModal={setModal} {...{ year, teachers, ctt, lessons, lectures, canEditTeacher, requestMove, addLesson, askRepeat, addLessonKeys, deleteLesson, toast, teacherNotes, saveTeacherCell, saveTeacherWeekNote, askText }} />}
     {tab==='lecture' && <LectureView key={'l'+homeKey} aiOn={aiOn} aiCall={aiCall} log={log} defaultGrade={myRole?.grade || gradeOf(myRole?.classId)} {...{ year, bell, classList, teachers, ctt, lessons, lectures, bookings, canEditLecture, saveLecture, deleteLecture, toast, setModal }} />}
     {tab==='room' && <RoomView {...{ year, bell, classList, teachers, ctt, lessons, bookings, lectures, canBook, addBooking, deleteBooking, myRole, toast, setModal, memos, saveMemo, goLecture: ()=>setTab('lecture') }} />}
@@ -1680,7 +1683,7 @@ function UploadHelp({ onClose, onPick }) {
     <div className="row"><button className="btn" onClick={onClose}>닫기</button>{onPick && <button className="btn primary" onClick={()=>{ onClose(); onPick(); }}>파일 고르기</button>}</div>
   </Modal>;
 }
-function ClassView({ year, classList, teachers, ctt, lessons, lectures, canEditClass, requestMove, requestMoveLecture, onUpload, toast, defaultCid, myTeacherId, memos, saveMemo, addLesson, askRepeat, addLessonKeys, deleteLesson, setModal, askText, saveClassWeekNote, markEvent, unmarkEvent, requestMoveEvent, createBlank }) {
+function ClassView({ hoursPlan, uploadHoursPlan, year, classList, teachers, ctt, lessons, lectures, canEditClass, requestMove, requestMoveLecture, onUpload, toast, defaultCid, myTeacherId, memos, saveMemo, addLesson, askRepeat, addLessonKeys, deleteLesson, setModal, askText, saveClassWeekNote, markEvent, unmarkEvent, requestMoveEvent, createBlank }) {
   const [dimPast, setDimPast] = useState(readPref('dimPast', true));
   const [headRef, fixedStyle] = useFixedHead();
   // 전담이면 내가 맡은 학급을 목록 위에, 처음 열 때도 그중 첫 반
@@ -1690,6 +1693,7 @@ function ClassView({ year, classList, teachers, ctt, lessons, lectures, canEditC
   const [sem, setSem] = useState(() => semOfToday(year));
   const [showAll, setShowAll] = useState(false);
   const [neisOpen, setNeisOpen] = useState(false);
+  const [hoursOpen, setHoursOpen] = useState(false);
   const dragRef = useRef(null);
   const fileRef = useRef();
   const [fileOver, setFileOver] = useState(false);
@@ -1753,6 +1757,7 @@ function ClassView({ year, classList, teachers, ctt, lessons, lectures, canEditC
       <input ref={fileRef} type="file" accept=".hwpx,.hwp" multiple style={{display:'none'}} onChange={e=>{ const fs = Array.from(e.target.files||[]); e.target.value=''; if (!fs.length) return; const hwp = fs.filter(f=>/\.hwp$/i.test(f.name)); if (hwp.length) { setModal({ type:'confirm', title:'hwp 파일은 올릴 수 없습니다', body:<p><b>{hwp.map(f=>f.name).join(', ')}</b><br/><br/>한글에서 파일을 연 뒤 <b>다른 이름으로 저장 → 파일 형식 「HWPX 문서 (*.hwpx)」</b>로 저장해서 올려 주세요. 전담 칸 배경색은 그대로 유지됩니다.</p>, actions:[{label:'닫기',on:()=>setModal(null)},{label:'올리는 방법 보기',primary:true,on:()=>setModal({type:'uploadHelp'})}] }); return; } onUpload(fs); }} />
       <button className="btn primary" disabled={!edit} onClick={()=>fileRef.current.click()} title="여러 파일을 한 번에 선택하거나, 파일을 이 화면에 끌어다 놓아도 됩니다">연간시간표(hwpx) 올리기</button>
       <button className="btn" disabled={!T} title="이 학기 시간표를 A4 가로 한 쪽으로 인쇄" onClick={()=>printTimetable(`${classLabel(cid)} ${sem}학기 시간표`, subjectStats.map(x=>`<span><i style="background:${x.teacher.color}"></i>${x.sub.subject} ${x.teacher.name}</span>`).join('') + '<span><i style="background:#e6e6e6"></i>휴업·행사</span><span>외 = 외부강의</span>', toast)}>🖨 인쇄</button>
+      {(() => { const d = T && hoursPlan?.byGrade?.[cid.split('-')[0]] ? hoursCompare(hoursPlan, cid, ctt, lessons, lecAt, tById).diffs(sem) : null; return <button className="btn" disabled={cid.startsWith('유')} style={d && d.length ? { borderColor: 'var(--danger)', color: 'var(--danger)' } : null} title="시수 편제표와 연간시간표의 과목별 시수를 비교합니다" onClick={()=>setHoursOpen(true)}>시수 확인{d ? (d.length ? ` · ${d.length}과목 다름` : ' ✓') : ''}</button>; })()}
       <button className="btn" disabled={!T || !edit || cid.startsWith('유')} title={edit ? '이 반의 연간시간표를 나이스 학기별 시간표 관리에 자동으로 넣습니다 (크롬 확장프로그램 필요)' : '이 학급의 담임이나 관리자만 보낼 수 있습니다'} onClick={()=>setNeisOpen(true)}>나이스로 보내기</button>
       <button className="btn" onClick={()=>setModal({type:'uploadHelp', pick: edit ? ()=>fileRef.current.click() : null})} title="스쿨마스터 파일 준비 방법">올리는 방법 ?</button>
     </div></div>
@@ -1771,7 +1776,8 @@ function ClassView({ year, classList, teachers, ctt, lessons, lectures, canEditC
         </div>
         <MemoPad id={`class_${cid}`} memo={memos?.[`class_${cid}`]} canEdit={edit} saveMemo={saveMemo} title={`${classLabel(cid)} 메모`} />
       </div></div>}
-    {neisOpen && T && <NeisSend cid={cid} sem={sem} T={T} L={L} lecAt={lecAt} tById={tById} onClose={()=>setNeisOpen(false)} />}
+    {neisOpen && T && <NeisSend cid={cid} sem={sem} T={T} L={L} lecAt={lecAt} tById={tById} hoursDiff={hoursPlan?.byGrade?.[cid.split('-')[0]] ? hoursCompare(hoursPlan, cid, ctt, lessons, lecAt, tById).diffs(sem) : null} onClose={()=>setNeisOpen(false)} />}
+    {hoursOpen && <HoursModal cid={cid} sem={sem} plan={hoursPlan} ctt={ctt} lessons={lessons} lecAt={lecAt} tById={tById} canUpload={edit} onUploadPlan={uploadHoursPlan} onClose={()=>setHoursOpen(false)} />}
   </div>;
 }
 
@@ -1796,7 +1802,7 @@ function neisBuild(cid, T, L, lecAt, tById) {
   lessons.sort((a, b) => a.date.localeCompare(b.date) || a.period - b.period);
   return { lessons, keep };
 }
-function NeisSend({ cid, sem, T, L, lecAt, tById, onClose }) {
+function NeisSend({ cid, sem, T, L, lecAt, tById, hoursDiff, onClose }) {
   const built = useMemo(() => neisBuild(cid, T, L, lecAt, tById), [cid, T, L, lecAt]);
   const semStart = T.weeks.find(w => w.start)?.start; const semEnd = addDays([...T.weeks].reverse().find(w => w.start)?.start || semStart, 4);
   const sentKey = `neisSent_${APP_ID}_${cid}_${sem}`;
@@ -1864,6 +1870,8 @@ function NeisSend({ cid, sem, T, L, lecAt, tById, onClose }) {
       {opt('all', '학기 전체', `${shortDate(semStart)} ~ ${shortDate(semEnd)}`)}
       <p style={{margin:'10px 0 0'}}>{range && lessons.length ? <>보낼 내용: <b>{lessons.length}칸</b> (담임 {lessons.length - specCount} · 전담 {specCount}) · {shortDate(range[0])} ~ {shortDate(range[1])}</> : <span className="hint">보낼 칸이 없습니다.</span>}</p>
       {specCount > 0 && <p className="hint" style={{margin:'4px 0 0'}}>전담: {[...new Set(lessons.filter(x=>x.spec).map(x=>x.menuLabel))].join(', ')}</p>}
+      {hoursDiff && hoursDiff.length > 0 && <p className="warn" style={{margin:'8px 0 0'}}>{sem}학기 시수가 편제표와 다른 과목이 있습니다: {hoursDiff.map(x => `${x.name} ${x.d > 0 ? '+' : ''}${x.d}`).join(', ')}. 보내기 전에 [시수 확인]에서 살펴봐 주세요.</p>}
+      {hoursDiff && hoursDiff.length === 0 && <p className="hint" style={{margin:'8px 0 0'}}>{sem}학기 과목별 시수가 편제표와 모두 같습니다. ✓</p>}
       {state?.err && <p className="warn">{state.err}</p>}
       <div className="row" style={{justifyContent:'flex-end',gap:8,marginTop:14,alignItems:'center'}}>
         <span className="hint" style={{flex:1}}>{ext === 'checking' ? '확장프로그램 확인 중…' : '확장프로그램 연결됨'}</span>
@@ -1871,6 +1879,79 @@ function NeisSend({ cid, sem, T, L, lecAt, tById, onClose }) {
         <button className="btn primary" disabled={ext !== 'ready' || !lessons.length || state === 'sending'} onClick={send}>{state === 'sending' ? '보내는 중…' : '도우미로 보내기'}</button>
       </div>
     </div>}
+  </Modal>;
+}
+
+// ---------- 교육과정 시수 편제표 (스쿨마스터 hwpx) ----------
+// 학년별 표에서 그 학년의 1·2학기 과목별 시수를 읽는다. 예: 「3학년」 표의 3-1, 3-2 열.
+async function parseHoursHwpx(file) {
+  const zip = await JSZip.loadAsync(file); const byGrade = {}; let year = null;
+  const kids = (e, n) => Array.from(e.children).filter(c => c.localName === n);
+  const text = e => Array.from(e.getElementsByTagNameNS(NS.hp, 't')).map(t => t.textContent).join('').replace(/\s+/g, ' ').trim();
+  for (const name of Object.keys(zip.files).filter(n => /Contents\/section\d+\.xml$/.test(n)).sort()) {
+    const doc = new DOMParser().parseFromString(await zip.file(name).async('string'), 'application/xml');
+    for (const tbl of doc.getElementsByTagNameNS(NS.hp, 'tbl')) {
+      const rows = kids(tbl, 'tr').map(tr => kids(tr, 'tc').map(tc => { const a = kids(tc, 'cellAddr')[0], s = kids(tc, 'cellSpan')[0]; return { c: Number(a?.getAttribute('colAddr')), span: Number(s?.getAttribute('colSpan') || 1), hasTbl: tc.getElementsByTagNameNS(NS.hp, 'tbl').length > 0, t: '', tc }; }));
+      for (const r of rows) for (const x of r) if (!x.hasTbl) x.t = text(x.tc);
+      const flat = rows.flat(); const gm = flat.map(x => x.t.match(/^([1-6])\s*학년$/)).find(Boolean); if (!gm) continue;
+      const g = gm[1]; const c1 = flat.find(x => x.t.replace(/\s/g, '') === `${g}-1`)?.c, c2 = flat.find(x => x.t.replace(/\s/g, '') === `${g}-2`)?.c; const base = flat.find(x => x.t === '기준')?.c;
+      if (c1 == null || c2 == null || base == null) continue;
+      const yc = flat.find(x => /^\d{4}\s*학년도$/.test(x.t) && x.c <= c1 && c1 < x.c + x.span); if (yc) year = Number(yc.t.slice(0, 4));
+      const s1 = {}, s2 = {};
+      for (const r of rows) {
+        const nameCell = r.filter(x => x.c < base && x.t && !/^[\d.,⋅·\-\s]+$/.test(x.t)).sort((a, b) => b.c - a.c)[0]; if (!nameCell) continue;
+        let nm = nameCell.t.replace(/\s/g, ''); if (/계$|^구분$/.test(nm)) continue; nm = hoursKey(nm);
+        const num = c => { const x = r.find(y => y.c === c); const v = x ? Number(x.t.replace(/[^\d.]/g, '')) : NaN; return isNaN(v) ? null : v; };
+        const a = num(c1), b = num(c2); if (a == null && b == null) continue;
+        s1[nm] = a ?? 0; s2[nm] = b ?? 0;
+      }
+      if (Object.keys(s1).length) byGrade[g] = { 1: s1, 2: s2 };
+    }
+  }
+  return { year, byGrade };
+}
+const hoursKey = s => { const k = String(s || '').replace(/[\s·ㆍ⋅]/g, '').replace('자율자치활동', '자율활동'); return k === 'A' || k === '학교자율시간' || k === '학자' ? '학교자율시간' : k; }; // 연간시간표의 A = 편제표의 학자 = 학교자율시간
+const HOURS_ORDER = ['국어','사회','도덕','수학','과학','실과','학교자율시간','체육','음악','미술','영어','바른생활','슬기로운생활','즐거운생활'];
+const isCreative = n => /자율활동|동아리활동|진로활동|봉사활동|^창/.test(n);
+// 연간시간표(전담·외부강의 반영, 나이스로 보내는 것과 같은 기준)의 과목별 시수
+function countHours(cid, T, L, lecAt, tById) { const m = {}; if (!T) return null; for (const x of neisBuild(cid, T, L, lecAt, tById).lessons) { const k = hoursKey(x.subject); m[k] = (m[k] || 0) + 1; } return m; }
+function hoursCompare(plan, cid, ctt, lessons, lecAt, tById) {
+  const g = cid.split('-')[0]; const P = plan?.byGrade?.[g] || null;
+  const C = { 1: countHours(cid, ctt[`${cid}_1`], lessons[`${cid}_1`]?.slots, lecAt, tById), 2: countHours(cid, ctt[`${cid}_2`], lessons[`${cid}_2`]?.slots, lecAt, tById) };
+  const names = [...new Set([...Object.keys(P?.[1] || {}), ...Object.keys(P?.[2] || {}), ...Object.keys(C[1] || {}), ...Object.keys(C[2] || {})])];
+  const ord = n => { const i = HOURS_ORDER.indexOf(n); return isCreative(n) ? 200 + ['자율활동','동아리활동','진로활동','봉사활동'].indexOf(n) : i >= 0 ? i : 100; };
+  names.sort((a, b) => ord(a) - ord(b) || a.localeCompare(b, 'ko'));
+  const rows = names.map(n => ({ name: n, creative: isCreative(n), inPlan: !!P && (n in (P[1] || {}) || n in (P[2] || {})), p: { 1: P ? (P[1]?.[n] ?? 0) : null, 2: P ? (P[2]?.[n] ?? 0) : null }, c: { 1: C[1] ? (C[1][n] || 0) : null, 2: C[2] ? (C[2][n] || 0) : null } }));
+  const diffs = sm => rows.filter(r => r.p[sm] != null && r.c[sm] != null && r.p[sm] !== r.c[sm]).map(r => ({ name: r.name, d: r.c[sm] - r.p[sm] }));
+  return { rows, hasPlan: !!P, has: { 1: !!C[1], 2: !!C[2] }, diffs };
+}
+function HoursModal({ cid, sem, plan, ctt, lessons, lecAt, tById, canUpload, onUploadPlan, onClose }) {
+  const cmp = useMemo(() => hoursCompare(plan, cid, ctt, lessons, lecAt, tById), [plan, cid, ctt, lessons, lecAt]);
+  const fileRef = useRef();
+  const D = ({ p, c }) => p == null || c == null ? <td className="hint">·</td> : <td style={{ fontWeight: 700, color: c === p ? 'var(--ok,#1b7a3d)' : 'var(--danger)' }}>{c === p ? '✓' : (c > p ? '+' : '') + (c - p)}</td>;
+  const N = v => <td>{v == null ? <span className="hint">—</span> : v}</td>;
+  const sum = (list, f) => list.some(r => f(r) == null) ? null : list.reduce((a, r) => a + f(r), 0);
+  const line = (r, key, bold) => { const yp = r.p[1] == null ? null : r.p[1] + r.p[2], yc = r.c[1] == null || r.c[2] == null ? null : r.c[1] + r.c[2];
+    return <tr key={key} style={bold ? { fontWeight: 700, background: '#f3f6fb' } : null}><td style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>{r.name}{!bold && cmp.hasPlan && !r.inPlan && <span className="warn" style={{ fontSize: 11 }}> (편제표에 없음)</span>}</td>
+      {N(r.p[1])}{N(r.c[1])}<D p={r.p[1]} c={r.c[1]} />{N(r.p[2])}{N(r.c[2])}<D p={r.p[2]} c={r.c[2]} />{N(yp)}{N(yc)}<D p={yp} c={yc} /></tr>; };
+  const tot = (name, list) => ({ name, p: { 1: sum(list, r => r.p[1]), 2: sum(list, r => r.p[2]) }, c: { 1: sum(list, r => r.c[1]), 2: sum(list, r => r.c[2]) } });
+  const subj = cmp.rows.filter(r => !r.creative), cre = cmp.rows.filter(r => r.creative);
+  const bd = i => ({ borderLeft: i ? '2px solid var(--line)' : undefined });
+  return <Modal title={`과목별 시수 확인 · ${classLabel(cid)}`} onClose={onClose} wide>
+    {!cmp.hasPlan && <p className="warn" style={{ marginTop: 0 }}>{cid.split('-')[0]}학년 시수 편제표가 아직 없습니다. 아래에서 스쿨마스터 「교육과정 시수 편제」 hwpx 파일을 올리면 모든 학년에 적용됩니다.</p>}
+    <p className="hint" style={{ marginTop: 0 }}>편제 = 시수 편제표의 시수, 시간표 = 지금 연간시간표에 들어 있는 시수(전담 수업과 외부강의 반영, 나이스로 보내는 내용과 같은 기준). 휴업·행사 칸은 세지 않습니다.</p>
+    <div className="tblwrap"><table className="ov" style={{ width: '100%' }}>
+      <thead><tr><th rowSpan={2} style={{ textAlign: 'left' }}>과목</th>{['1학기', '2학기', '연간'].map((h, i) => <th key={h} colSpan={3} style={{ ...bd(1), background: i + 1 === sem ? '#e6f0ff' : undefined }}>{h}</th>)}</tr>
+        <tr>{[0, 1, 2].map(i => <React.Fragment key={i}><th style={bd(1)}>편제</th><th>시간표</th><th>차이</th></React.Fragment>)}</tr></thead>
+      <tbody>{subj.map(r => line(r, r.name))}{subj.length > 0 && line(tot('교과 계', subj), '_s', true)}{cre.map(r => line(r, r.name))}{cre.length > 0 && line(tot('창체 계', cre), '_c', true)}{line(tot('총계', cmp.rows), '_t', true)}</tbody>
+    </table></div>
+    {(!cmp.has[1] || !cmp.has[2]) && <p className="hint">"—"는 그 학기 연간시간표가 아직 올라오지 않았다는 뜻입니다.</p>}
+    <div className="row" style={{ marginTop: 12, alignItems: 'center', gap: 8 }}>
+      <span className="hint" style={{ flex: 1 }}>{plan?.updatedAt ? `시수 편제표: ${plan.year ? plan.year + '학년도 · ' : ''}${Object.keys(plan.byGrade || {}).sort().join(', ')}학년 · ${String(plan.updatedAt).slice(0, 10)} ${plan.updatedBy || ''} 올림` : '시수 편제표 없음'}</span>
+      <input ref={fileRef} type="file" accept=".hwpx" hidden onChange={e => { const f = e.target.files[0]; e.target.value = ''; if (f) onUploadPlan(f); }} />
+      {canUpload && <button className="btn" onClick={() => fileRef.current.click()}>{plan?.updatedAt ? '시수 편제표 다시 올리기' : '시수 편제표 올리기 (hwpx)'}</button>}
+      <button className="btn primary" onClick={onClose}>닫기</button>
+    </div>
   </Modal>;
 }
 
