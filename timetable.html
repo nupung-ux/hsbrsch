@@ -465,7 +465,7 @@ const yearUrl = y => { const p = new URLSearchParams(location.search); y ? p.set
 if (ARCH) document.title = `[${ARCH}학년도 보관] ${document.title}`;
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v16.8';
+const VERSION = 'v16.9';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -1776,7 +1776,7 @@ function ClassView({ hoursPlan, uploadHoursPlan, year, classList, teachers, ctt,
         </div>
         <MemoPad id={`class_${cid}`} memo={memos?.[`class_${cid}`]} canEdit={edit} saveMemo={saveMemo} title={`${classLabel(cid)} 메모`} />
       </div></div>}
-    {neisOpen && T && <NeisSend cid={cid} sem={sem} T={T} L={L} lecAt={lecAt} tById={tById} hoursDiff={hoursPlan?.byGrade?.[cid.split('-')[0]] ? hoursCompare(hoursPlan, cid, ctt, lessons, lecAt, tById).diffs(sem) : null} onClose={()=>setNeisOpen(false)} />}
+    {neisOpen && T && <NeisSend cid={cid} sem={sem} T={T} L={L} lecAt={lecAt} tById={tById} onClose={()=>setNeisOpen(false)} />}
     {hoursOpen && <HoursModal cid={cid} sem={sem} plan={hoursPlan} ctt={ctt} lessons={lessons} lecAt={lecAt} tById={tById} canUpload={edit} onUploadPlan={uploadHoursPlan} onClose={()=>setHoursOpen(false)} />}
   </div>;
 }
@@ -1802,7 +1802,7 @@ function neisBuild(cid, T, L, lecAt, tById) {
   lessons.sort((a, b) => a.date.localeCompare(b.date) || a.period - b.period);
   return { lessons, keep };
 }
-function NeisSend({ cid, sem, T, L, lecAt, tById, hoursDiff, onClose }) {
+function NeisSend({ cid, sem, T, L, lecAt, tById, onClose }) {
   const built = useMemo(() => neisBuild(cid, T, L, lecAt, tById), [cid, T, L, lecAt]);
   const semStart = T.weeks.find(w => w.start)?.start; const semEnd = addDays([...T.weeks].reverse().find(w => w.start)?.start || semStart, 4);
   const sentKey = `neisSent_${APP_ID}_${cid}_${sem}`;
@@ -1870,8 +1870,6 @@ function NeisSend({ cid, sem, T, L, lecAt, tById, hoursDiff, onClose }) {
       {opt('all', '학기 전체', `${shortDate(semStart)} ~ ${shortDate(semEnd)}`)}
       <p style={{margin:'10px 0 0'}}>{range && lessons.length ? <>보낼 내용: <b>{lessons.length}칸</b> (담임 {lessons.length - specCount} · 전담 {specCount}) · {shortDate(range[0])} ~ {shortDate(range[1])}</> : <span className="hint">보낼 칸이 없습니다.</span>}</p>
       {specCount > 0 && <p className="hint" style={{margin:'4px 0 0'}}>전담: {[...new Set(lessons.filter(x=>x.spec).map(x=>x.menuLabel))].join(', ')}</p>}
-      {hoursDiff && hoursDiff.length > 0 && <p className="warn" style={{margin:'8px 0 0'}}>{sem}학기 시수가 편제표와 다른 과목이 있습니다: {hoursDiff.map(x => `${x.name} ${x.d > 0 ? '+' : ''}${x.d}`).join(', ')}. 보내기 전에 [시수 확인]에서 살펴봐 주세요.</p>}
-      {hoursDiff && hoursDiff.length === 0 && <p className="hint" style={{margin:'8px 0 0'}}>{sem}학기 과목별 시수가 편제표와 모두 같습니다. ✓</p>}
       {state?.err && <p className="warn">{state.err}</p>}
       <div className="row" style={{justifyContent:'flex-end',gap:8,marginTop:14,alignItems:'center'}}>
         <span className="hint" style={{flex:1}}>{ext === 'checking' ? '확장프로그램 확인 중…' : '확장프로그램 연결됨'}</span>
