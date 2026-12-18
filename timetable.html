@@ -469,7 +469,7 @@ const yearUrl = y => { const p = new URLSearchParams(location.search); y ? p.set
 if (ARCH) document.title = `[${ARCH}학년도 보관] ${document.title}`;
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v16.10';
+const VERSION = 'v16.11';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -931,7 +931,9 @@ function App() {
     setHomeKey(k=>k+1); history.replaceState(null,'','#/');
   };
   const roleKey = myRole ? `${myRole.type}|${myRole.classId||myRole.teacherId||myRole.grade||''}` : '';
-  useEffect(() => { if (roleKey) goHome(); }, [roleKey]);
+  const roomLink = useRef(location.hash.startsWith('#/room')); // 특별실 주소로 들어왔으면 처음 한 번은 역할 첫 화면으로 보내지 않는다
+  useEffect(() => { if (tab !== 'room') roomLink.current = false; }, [tab]);
+  useEffect(() => { if (!roleKey) return; if (roomLink.current) { roomLink.current = false; return; } goHome(); }, [roleKey]);
   const log = (action, detail) => addDoc(cref('logs'), { at: nowIso(), by: editorName(), email: email||null, action, detail }).catch(()=>{});
   // ----- AI 도우미: 앱스스크립트 중계를 거쳐 Gemini 호출 -----
   const aiOn = !!(ai?.enabled && (aiHasKey(ai) || ai?.proxyUrl));
