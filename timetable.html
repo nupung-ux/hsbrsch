@@ -469,7 +469,7 @@ const yearUrl = y => { const p = new URLSearchParams(location.search); y ? p.set
 if (ARCH) document.title = `[${ARCH}학년도 보관] ${document.title}`;
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v16.11';
+const VERSION = 'v16.12';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -2872,6 +2872,7 @@ ${t ? '시간표 글:\n' + t.slice(0, 30000) : ''}`;
   </Modal>;
 }
 function LectureEditor({ aiOn, aiCall, log, year, bell, classList, teachers, ctt, lessons, lectures, bookings, lec, onClose, saveLecture, deleteLecture, toast, setModal }) {
+  const [dimPast, setDimPast] = useState(readPref('dimPast', true));
   const [f, setF] = useState({ ...lec, classes: lec.classes||[], subject: lec.subject||'' });
   const [slots, setSlots] = useState(lec.slots||[]);
   const [wi, setWi] = useState(() => { const all = [ ...(year.semesters?.[1]?.weeks||[]), ...(year.semesters?.[2]?.weeks||[]) ]; const i = all.findIndex(x => TODAY>=x.start && TODAY<addDays(x.start,7)); return i<0 ? 0 : i; });
@@ -3126,6 +3127,7 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
         </>}
         {range==='month' && <div className="seg">{months.map(m=><button key={m} className={month===m?'on':''} onClick={()=>setMonth(m)}>{m}월</button>)}</div>}
         <div className="legend" style={{marginLeft:6}}><span><i style={{background:'#4b2a8a'}}/>이 강의</span><span><i style={{background:'#e9dcff'}}/>다른 강의</span><span><i style={{background:'#f1f1ef'}}/>전담·휴업(불가)</span><span style={{color:'var(--event)',textDecoration:'underline'}}>행사(물어봄)</span></div>
+        <PastToggle value={dimPast} onChange={setDimPast} />
         <div className="spacer"/>
         <div className="legend">{f.classes.map(c=><span key={c} className="chip" style={{background:gradeColor(c)}}>{classCode(c)} <b>{counts[c]||0}</b></span>)}</div>
       </div>
@@ -3143,7 +3145,7 @@ ${weeks.map((w,i)=>`${i}: ${w.sem}학기 ${w.no}주 ${w.start}(월)~${addDays(w.
               if (picked) { cls+=' pick'+(lesHere?' clash':''); text = <LecText lec={f}/>; if (lesHere) title+=` · 전담 ${lesHere.t} 수업과 겹침 (전담 시간 조정 필요)`; }
               else if (r.hard) { const other = Object.values(lectures).find(o=>o.id!==f.id && (o.slots||[]).some(sl=>sl.classId===cid && slotKey(sl.date,sl.p)===key)); if (other) { cls+=' lec'; text = <LecText lec={other}/>; title+=' · '+other.name; } else if (cell?.k==='h') { cls+=' h'; text=cell.t; } else { const les = lessons[`${cid}_${semOf(date)}`]?.slots?.[key]; cls+=' blocked'; text = les ? les.t : (cell?.t||''); title+=' · '+r.hard; } }
               else { cls+=' free'; if (lesHere) { cls+=' under'; text=lesHere.t; } else if (cell?.k==='e') { cls+=' e'; text=cell.t; } else text = cell?.t||''; if (r.soft?.length) title+=' · '+r.soft.join(', '); }
-              return <td key={key} className={cls+(p===1?' first':'')+(isPast(date)?' past':'')} title={title} onClick={()=>{ if (picked || !r.hard) toggle(cid,date,p); }}>{text}</td>; }))}
+              return <td key={key} className={cls+(p===1?' first':'')+(dimPast&&isPast(date)?' past':'')} title={title} onClick={()=>{ if (picked || !r.hard) toggle(cid,date,p); }}>{text}</td>; }))}
           </tr>)}</tbody>
         </table>
       </div>)}
