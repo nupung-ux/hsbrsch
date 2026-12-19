@@ -71,6 +71,12 @@
     const db = getFirestore(app);
     const appId = 'hwaseong-barun-calendar';
     const TT_APP_ID = (window.SCHOOL_CONFIG && window.SCHOOL_CONFIG.timetableAppId) || 'hwaseong-barun-timetable-test'; // 너펑(AI) 설정을 읽어 올 통합 시간표 appId
+    let SCHOOL = (window.SCHOOL_CONFIG && window.SCHOOL_CONFIG.schoolName) || '화성바른초';
+    let SCHOOL_FULL = (window.SCHOOL_CONFIG && window.SCHOOL_CONFIG.schoolFullName) || '화성바른초등학교';
+    document.title = `${SCHOOL} 월간 운영 계획`;
+    const SCHOOL0 = { name: SCHOOL, full: SCHOOL_FULL };
+    // 통합 시간표 설정에서 정한 학교 이름이 있으면 그것을 쓴다 (바뀌었으면 true)
+    const setSchoolNames = (n, fl) => { const a = (n || '').trim() || SCHOOL0.name, b = (fl || '').trim() || (n ? (SCHOOL0.full !== SCHOOL0.name ? SCHOOL0.full : a) : SCHOOL0.full); if (a === SCHOOL && b === SCHOOL_FULL) return false; SCHOOL = a; SCHOOL_FULL = b; document.title = `${SCHOOL} 월간 운영 계획`; try { MEAL_SCHOOL = b; for (const k of Object.keys(mealCache)) delete mealCache[k]; } catch (e) {} return true; };
 
     // --- 3. 유틸리티 함수 및 상수 ---
     const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -724,6 +730,14 @@ ${t}`;
           console.error("Departments fetch error:", error);
         });
         return () => unsubscribe();
+      }, [user]);
+
+      // 학교 이름 — 통합 시간표의 설정 › 학년도 · 학급에서 정한 이름을 따른다
+      const [schoolTick, setSchoolTick] = useState(0);
+      useEffect(() => {
+        if (!user) return;
+        const un = onSnapshot(doc(db, 'artifacts', TT_APP_ID, 'public', 'data', 'settings', 'year'), (snap) => { const d = snap.exists() ? snap.data() : {}; if (setSchoolNames(d.schoolName, d.schoolFullName)) setSchoolTick(t => t + 1); }, () => {});
+        return () => un();
       }, [user]);
 
       // 너펑(AI) 설정 구독 — 통합 시간표의 학년도 설정 › 너펑(AI) 에서 켜고 끈다
@@ -1745,7 +1759,7 @@ ${t}`;
         });
 
         const filterNote = deptFilter.length > 0 ? ` · 부서 필터: ${deptFilter.join(', ')}` : '';
-        const title = `${year}년 ${month}월 화성바른초 월간 운영 계획`;
+        const title = `${year}년 ${month}월 ${SCHOOL} 월간 운영 계획`;
 
         const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title>
 <style>
@@ -1770,7 +1784,7 @@ ${t}`;
   tr { page-break-inside: avoid; }
 </style></head><body>
   <h1>${esc(title)}</h1>
-  <div class="sub">화성바른초등학교${esc(filterNote)}</div>
+  <div class="sub">${esc(SCHOOL_FULL)}${esc(filterNote)}</div>
   <table>
     <colgroup>
       <col style="width:7%"><col style="width:4.5%"><col style="width:10%"><col style="width:8%">
@@ -2260,7 +2274,7 @@ ${t}`;
               <div className="flex justify-between items-center mb-1.5 md:mb-2">
                 <h1 className="text-base md:text-2xl font-bold text-gray-900 flex items-center">
                   <span className="mr-2 md:mr-3 shrink-0 w-8 h-8 md:w-9 md:h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-sm"><Calendar size={20} /></span>
-                  화성바른초 월간 운영 계획
+                  {SCHOOL} 월간 운영 계획
                 </h1>
                 <div className="flex items-center gap-2 shrink-0">
                   <button onClick={requestDeptAdmin} className="flex items-center px-3 py-1.5 bg-white text-gray-700 hover:bg-gray-50 rounded-lg border border-gray-300 transition-colors text-sm font-medium shadow-sm" title="부서 목록 관리 (관리자)">
@@ -2302,7 +2316,7 @@ ${t}`;
                   </div>
                 </div>
                 <div className="md:col-span-4 min-w-0"><NoticePanel user={user} departments={departments} deptMap={deptMap} showToast={showToast} todayStr={todayStr} /></div>
-                <div className="md:col-span-4 min-w-0"><MealPanel /></div>
+                <div className="md:col-span-4 min-w-0"><MealPanel key={'meal' + schoolTick} /></div>
               </div>
 
               <div className="mt-2 flex items-center gap-1.5">
@@ -2693,7 +2707,7 @@ ${t}`;
 
     // --- 급식 (나이스 교육정보 개방 포털) ---
     const SCFG = window.SCHOOL_CONFIG || {};
-    const MEAL_SCHOOL = SCFG.schoolFullName || SCFG.schoolName || '';
+    let MEAL_SCHOOL = SCFG.schoolFullName || SCFG.schoolName || '';
     const neisGet = async (svc, o) => {
       const q = Object.entries({ Type: 'json', pIndex: 1, ...(SCFG.neisKey ? { KEY: SCFG.neisKey } : {}), ...o }).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
       const r = await fetch('https://open.neis.go.kr/hub/' + svc + '?' + q); if (!r.ok) throw new Error('나이스 응답 오류 ' + r.status);

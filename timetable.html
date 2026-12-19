@@ -442,7 +442,8 @@ import { getFirestore, collection, onSnapshot, doc, setDoc, getDoc, getDocs, add
 // ---------- 학교별 설정은 같은 폴더의 config.js 에서 읽습니다 ----------
 const CFG = window.SCHOOL_CONFIG || {};
 const CONFIG_OK = !!(CFG.firebase && CFG.firebase.apiKey && !/여기에|YOUR_/.test(CFG.firebase.apiKey) && CFG.firebase.projectId);
-const SCHOOL = CFG.schoolName || '우리 학교';
+let SCHOOL = CFG.schoolName || '우리 학교';
+const CFG_SCHOOL = { name: SCHOOL, full: CFG.schoolFullName || '' }; // config.js에 적힌 이름 (설정에서 정한 이름이 없을 때 씀)
 const SHOW_PLAN_TAB = CFG.showCalendarTab !== false;
 const CAL_APP_ID = CFG.calendarAppId || 'school-calendar';
 document.title = `${SCHOOL} 통합 시간표`;
@@ -469,7 +470,10 @@ const yearUrl = y => { const p = new URLSearchParams(location.search); y ? p.set
 if (ARCH) document.title = `[${ARCH}학년도 보관] ${document.title}`;
 if (SANDBOX) document.title = `[연습용] ${document.title}`;
 if (SANDBOX) document.body.classList.add('sandbox');
-const VERSION = 'v16.14';
+// 설정 › 학년도 · 학급에서 정한 학교 이름이 있으면 config.js보다 우선한다
+const applySchoolName = y => { SCHOOL = (y?.schoolName || '').trim() || CFG_SCHOOL.name; CFG.schoolFullName = (y?.schoolFullName || '').trim() || CFG_SCHOOL.full || (y?.schoolName ? SCHOOL : '');
+  document.title = (SANDBOX ? '[연습용] ' : '') + (ARCH ? `[${ARCH}학년도 보관] ` : '') + `${SCHOOL} 통합 시간표`; };
+const VERSION = 'v16.15';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -869,7 +873,7 @@ function App() {
   useEffect(() => { const f = () => { const el = document.querySelector('.top'); if (el) document.documentElement.style.setProperty('--topbar', el.offsetHeight+'px'); }; f(); addEventListener('resize', f); const t = setInterval(f, 1000); return () => { removeEventListener('resize', f); clearInterval(t); }; }, []);
   useEffect(() => { if (!user) return;
     const un = [
-      onSnapshot(sref('year'), s => { setYearExists(s.exists()); setYear(s.exists() ? s.data() : { year: new Date().getFullYear(), domain: CFG.domain || '', grades: {1:0,2:0,3:0,4:0,5:0,6:0}, kinder: 0, semesters: {} }); }),
+      onSnapshot(sref('year'), s => { applySchoolName(s.exists() ? s.data() : null); setYearExists(s.exists()); setYear(s.exists() ? s.data() : { year: new Date().getFullYear(), domain: CFG.domain || '', grades: {1:0,2:0,3:0,4:0,5:0,6:0}, kinder: 0, semesters: {} }); }),
       onSnapshot(sref('teachers'), s => setTeachers(s.exists() ? (s.data().list||[]) : [])),
       onSnapshot(sref('hours'), s => setHoursPlan(s.exists() ? s.data() : null)),
       onSnapshot(sref('roles'), s => setRoles(s.exists() ? (s.data().byEmail||{}) : {})),
@@ -2578,6 +2582,7 @@ function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBla
     {setupOpen && <SetupAi aiCall={aiCall} y={y} ts={ts} toast={toast} log={log} onApply={applySetup} onClose={()=>setSetupOpen(false)} />}
     {st==='year' && <div className="card"><h3>학년도 · 학급</h3>
       <table className="form"><tbody>
+        <tr><th style={{width:160}}>학교 이름</th><td><div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}><input value={y.schoolName ?? ''} placeholder={CFG_SCHOOL.name} onChange={e=>setY({...y, schoolName:e.target.value})} style={{width:170}}/><span className="hint">정식 이름</span><input value={y.schoolFullName ?? ''} placeholder={CFG_SCHOOL.full || '예: ○○초등학교'} onChange={e=>setY({...y, schoolFullName:e.target.value})} style={{width:210}}/></div><div className="hint">왼쪽은 화면과 인쇄물에 쓰는 짧은 이름(예: ○○초), 오른쪽은 급식과 나이스에서 학교를 찾는 정식 이름(예: ○○초등학교)입니다. 비워 두면 처음 설치할 때 정한 이름을 씁니다. 월간운영계획에도 함께 적용됩니다.</div></td></tr>
         <tr><th style={{width:160}}>학년도</th><td><input type="number" value={y.year||''} onChange={e=>setY({...y, year:Number(e.target.value)})} style={{width:120}}/></td></tr>
         <tr><th>학교 마크</th><td><div style={{display:'flex',alignItems:'center',gap:12}}>{y.logo ? <img src={y.logo} alt="" style={{height:44,width:44,objectFit:'contain',borderRadius:'50%',border:'1px solid var(--line)'}}/> : <span className="hint">없음</span>}
           <input type="file" accept="image/*" style={{display:'none'}} id="logoFile" onChange={e=>{ const f=e.target.files?.[0]; e.target.value=''; if(!f) return; const img=new Image(); img.onload=()=>{ const S=128; const c=document.createElement('canvas'); c.width=S; c.height=S; const g=c.getContext('2d'); const r=Math.min(S/img.width,S/img.height); const w=img.width*r,h=img.height*r; g.drawImage(img,(S-w)/2,(S-h)/2,w,h); setY({...y, logo:c.toDataURL('image/png')}); URL.revokeObjectURL(img.src); }; img.src=URL.createObjectURL(f); }}/>
