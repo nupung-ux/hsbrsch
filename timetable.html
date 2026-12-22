@@ -473,7 +473,7 @@ if (SANDBOX) document.body.classList.add('sandbox');
 // 설정 › 학년도 · 학급에서 정한 학교 이름이 있으면 config.js보다 우선한다
 const applySchoolName = y => { SCHOOL = (y?.schoolName || '').trim() || CFG_SCHOOL.name; CFG.schoolFullName = (y?.schoolFullName || '').trim() || CFG_SCHOOL.full || (y?.schoolName ? SCHOOL : '');
   document.title = (SANDBOX ? '[연습용] ' : '') + (ARCH ? `[${ARCH}학년도 보관] ` : '') + `${SCHOOL} 통합 시간표`; };
-const VERSION = 'v16.16';
+const VERSION = 'v16.17';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -964,7 +964,10 @@ function App() {
     try { const r = await signInWithPopup(auth, p);
       if (year?.domain && !r.user.email.endsWith('@'+year.domain)) { await signOut(auth); toast(`학교 계정(@${year.domain})으로만 로그인할 수 있습니다.`, true); return; }
       if (!roles[r.user.email]) setModal({ type:'role', email:r.user.email, name:r.user.displayName });
-    } catch (e) { toast(e.code==='auth/operation-not-allowed' ? 'Firebase 콘솔에서 Google 로그인을 먼저 켜야 합니다.' : '로그인에 실패했습니다: '+e.code, true); }
+    } catch (e) {
+      if (e.code==='auth/popup-closed-by-user' || e.code==='auth/cancelled-popup-request') return;
+      if (e.code==='auth/unauthorized-domain') { setModal({ type:'confirm', title:'이 주소에서는 아직 로그인할 수 없습니다', body:<div><p>Firebase에 이 사이트 주소가 등록되어 있지 않습니다. 관리자가 한 번만 등록하면 됩니다.</p><p><b>Firebase 콘솔 › Authentication › 설정 › 승인된 도메인 › 도메인 추가</b>에 아래 주소를 넣어 주세요.</p><p style={{fontSize:17}}><b>{location.hostname}</b></p><p className="hint">로그인하지 않아도 「이 컴퓨터의 역할」을 정하면 그대로 쓸 수 있습니다.</p></div>, actions:[{label:'닫기',primary:true,on:()=>setModal(null)}] }); return; }
+      toast(e.code==='auth/operation-not-allowed' ? 'Firebase 콘솔에서 Google 로그인을 먼저 켜야 합니다.' : '로그인에 실패했습니다: '+e.code, true); }
   };
   const saveRole = async (em, role) => {
     if (em === '__device') { // 이 컴퓨터에 저장 (로그인 없이)
@@ -1168,7 +1171,7 @@ function App() {
 
   // ----- 백업 / 초기화 -----
   const backupAll = () => {
-    const data = { exportedAt: nowIso(), appId: APP_ID, version: VERSION, year, teachers, roles, class_timetables: ctt, lessons, lectures, room_bookings: bookings, teacher_notes: teacherNotes, subs, seps, memos, logs };
+    const data = { exportedAt: nowIso(), appId: APP_ID, version: VERSION, year, teachers, roles, class_timetables: ctt, lessons, lectures, room_bookings: bookings, teacher_notes: teacherNotes, subs, seps, memos, logs, hours: hoursPlan || null };
     const blob = new Blob([JSON.stringify(data, null, 1)], { type:'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `통합시간표_백업_${year.year}학년도_${TODAY}.json`; a.click(); URL.revokeObjectURL(a.href);
     log('backup', '전체 백업 내려받기');
   };
@@ -1197,6 +1200,7 @@ function App() {
     if (data.year) await setDoc(sref('year'), data.year);
     if (data.teachers) await setDoc(sref('teachers'), { list: data.teachers });
     if (data.roles) await setDoc(sref('roles'), { byEmail: data.roles });
+    if (data.hours?.byGrade) await setDoc(sref('hours'), data.hours); // 시수 편제표 (예전 백업 파일에는 없으므로 그때는 그대로 둔다)
     log('restore', `백업 복원 (${data.exportedAt?.slice(0,16)||'?'} 파일, 문서 ${n}개)`);
   };
   const onRestoreFile = async file => {
@@ -1208,7 +1212,7 @@ function App() {
       <table className="form" style={{fontSize:14}}><tbody>
         <tr><th>백업 시각</th><td>{data.exportedAt.slice(0,16).replace('T',' ')} {data.version && <span className="hint">({data.version})</span>}</td></tr>
         <tr><th>학년도</th><td>{data.year.year}학년도</td></tr>
-        <tr><th>담긴 내용</th><td>학급 시간표 {cnt('class_timetables')}개, 전담 수업 {cnt('lessons')}개 반, 외부강의 {cnt('lectures')}개, 특별실 예약 {cnt('room_bookings')}개, 보결 {cnt('subs')}건, 전담 교사 {(data.teachers||[]).length}명, 역할 {cnt('roles')}개</td></tr>
+        <tr><th>담긴 내용</th><td>학급 시간표 {cnt('class_timetables')}개, 전담 수업 {cnt('lessons')}개 반, 외부강의 {cnt('lectures')}개, 특별실 예약 {cnt('room_bookings')}개, 보결 {cnt('subs')}건, 전담 교사 {(data.teachers||[]).length}명, 역할 {cnt('roles')}개{data.hours?.byGrade ? ', 시수 편제표' : ''}</td></tr>
       </tbody></table>
       <p className="hint">외부강의가 일정표(월간운영계획)에 넣은 줄은 복원되지 않습니다. 복원 뒤 외부강의 화면에서 각 강의를 한 번씩 저장하면 다시 들어갑니다.</p>
     </div>, actions:[{label:'취소',on:()=>setModal(null)},{label:'이 백업으로 복원',primary:true,on:async()=>{ setModal({ type:'confirm', title:'복원 중…', body:<p>잠시 기다려 주세요. 창을 닫지 마세요.</p>, actions:[] }); try { await restoreAll(data); setModal(null); toast('백업을 복원했습니다.'); } catch(e) { console.error(e); setModal(null); toast('복원 중 오류가 났습니다: '+(e.message||e), true); } }}] });
