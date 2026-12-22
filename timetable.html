@@ -204,6 +204,11 @@
   .modal .row{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
   .setwin-bg{position:fixed;inset:0;background:rgba(20,25,35,.5);z-index:40;display:flex;align-items:center;justify-content:center}
   .setwin{background:var(--paper,#f5f6f8);width:min(1320px,96vw);height:94vh;border-radius:12px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  .floatwin{position:fixed;z-index:45;background:#fff;border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.28);width:min(720px,96vw);max-height:86vh;display:flex;flex-direction:column}
+  .floatwin .fwh{display:flex;gap:8px;align-items:center;padding:8px 10px 8px 14px;background:#eef1f5;border-bottom:1px solid var(--line);border-radius:10px 10px 0 0;cursor:move;user-select:none;font-weight:700;font-size:15px}
+  .floatwin .fwh .btn{padding:3px 10px;font-weight:400}
+  .floatwin .fwb{padding:12px 14px;overflow:auto}
+  @media print{.floatwin{display:none}}
   .settop{position:sticky;top:0;z-index:6;background:var(--paper,#f5f6f8);padding:12px 0 10px;margin-bottom:8px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line)}
   .setwin{position:relative}
   .setwin-head{cursor:move;user-select:none}
@@ -478,7 +483,7 @@ if (SANDBOX) document.body.classList.add('sandbox');
 // 설정 › 학년도 · 학급에서 정한 학교 이름이 있으면 config.js보다 우선한다
 const applySchoolName = y => { SCHOOL = (y?.schoolName || '').trim() || CFG_SCHOOL.name; CFG.schoolFullName = (y?.schoolFullName || '').trim() || CFG_SCHOOL.full || (y?.schoolName ? SCHOOL : '');
   document.title = (SANDBOX ? '[연습용] ' : '') + (ARCH ? `[${ARCH}학년도 보관] ` : '') + `${SCHOOL} 통합 시간표`; };
-const VERSION = 'v16.20';
+const VERSION = 'v16.21';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -743,9 +748,16 @@ function MealModal({ onClose }) {
 function SetWin({ onClose, children }) { // 설정 창: 제목 줄을 끌어서 옮길 수 있다 (두 번 누르면 제자리)
   const [pos, setPos] = useState({ x:0, y:0 });
   const down = e => { if (e.button!==0 || e.target.closest('button')) return; e.preventDefault(); const sx = e.clientX - pos.x, sy = e.clientY - pos.y;
-    const mv = ev => setPos({ x: Math.max(-innerWidth*.85, Math.min(innerWidth*.85, ev.clientX - sx)), y: Math.max(-innerHeight*.03, Math.min(innerHeight*.88, ev.clientY - sy)) });
+    const mv = ev => setPos({ x: Math.max(-window.innerWidth*.85, Math.min(window.innerWidth*.85, ev.clientX - sx)), y: Math.max(-window.innerHeight*.03, Math.min(window.innerHeight*.88, ev.clientY - sy)) });
     const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); }; addEventListener('mousemove', mv); addEventListener('mouseup', up); };
   return <div className="setwin-bg"><div className="setwin" style={{ left:pos.x, top:pos.y }}><div className="setwin-head" onMouseDown={down} onDoubleClick={e=>{ if (!e.target.closest('button')) setPos({ x:0, y:0 }); }} title="끌어서 창을 옮길 수 있습니다 (두 번 누르면 제자리로)"><h2>⚙️ 설정</h2><button className="btn primary" onClick={onClose}>닫기 ✕</button></div><div className="setwin-body">{children}</div></div></div>;
+}
+function FloatWin({ title, children, onClose }) { // 화면을 가리지 않는 떠 있는 창: 제목 줄을 끌어 옮기고, 뒤의 시간표를 그대로 누를 수 있다
+  const [pos, setPos] = useState(() => ({ x: Math.max(8, window.innerWidth - 750), y: 84 })); const [fold, setFold] = useState(false);
+  const down = e => { if (e.button!==0 || e.target.closest('button')) return; e.preventDefault(); const sx = e.clientX - pos.x, sy = e.clientY - pos.y;
+    const mv = ev => setPos({ x: Math.max(-560, Math.min(window.innerWidth - 120, ev.clientX - sx)), y: Math.max(0, Math.min(window.innerHeight - 40, ev.clientY - sy)) });
+    const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); }; addEventListener('mousemove', mv); addEventListener('mouseup', up); };
+  return <div className="floatwin" style={{ left:pos.x, top:pos.y }}><div className="fwh" onMouseDown={down} title="끌어서 옮길 수 있습니다"><span style={{flex:1}}>{title}</span><button className="btn" onClick={()=>setFold(v=>!v)}>{fold ? '펼치기' : '접기'}</button><button className="btn" onClick={onClose}>닫기 ✕</button></div>{!fold && <div className="fwb">{children}</div>}</div>;
 }
 function Modal({ title, children, onClose, wide }) {
   return <div className="modal-bg" onMouseDown={e=>{ if(e.target===e.currentTarget && onClose) onClose(); }}>
@@ -2049,6 +2061,7 @@ function HoursSetting({ plan, onUpload, onReset, toast }) {
   </div>;
 }
 function HoursModal({ cid, sem, plan, ctt, lessons, lecAt, tById, onClose }) {
+  const Win = useMobile() ? Modal : FloatWin; // 컴퓨터에서는 떠 있는 창으로: 시수를 보면서 시간표를 고칠 수 있다
   const cmp = useMemo(() => hoursCompare(plan, cid, ctt, lessons, lecAt, tById), [plan, cid, ctt, lessons, lecAt]);
   const D = ({ p, c }) => p == null || c == null ? <td className="hint">·</td> : <td style={{ fontWeight: 700, color: c === p ? 'var(--ok,#1b7a3d)' : 'var(--danger)' }}>{c === p ? '✓' : (c > p ? '+' : '') + (c - p)}</td>;
   const N = v => <td>{v == null ? <span className="hint">—</span> : v}</td>;
@@ -2059,9 +2072,9 @@ function HoursModal({ cid, sem, plan, ctt, lessons, lecAt, tById, onClose }) {
   const tot = (name, list) => ({ name, p: { 1: sum(list, r => r.p[1]), 2: sum(list, r => r.p[2]) }, c: { 1: sum(list, r => r.c[1]), 2: sum(list, r => r.c[2]) } });
   const subj = cmp.rows.filter(r => !r.creative), cre = cmp.rows.filter(r => r.creative);
   const bd = i => ({ borderLeft: i ? '2px solid var(--line)' : undefined });
-  return <Modal title={`과목별 시수 확인 · ${classLabel(cid)}`} onClose={onClose} wide>
+  return <Win title={`과목별 시수 확인 · ${classLabel(cid)}`} onClose={onClose} wide>
     {!cmp.hasPlan && <p className="warn" style={{ marginTop: 0 }}>{cid.split('-')[0]}학년 시수 편제표가 아직 없습니다. 관리자(연구부장)가 설정 › 시수 편제표에서 올리면 여기에 편제 시수가 나타납니다.</p>}
-    <p className="hint" style={{ marginTop: 0 }}>편제 = 시수 편제표의 시수, 시간표 = 지금 연간시간표에 들어 있는 시수(전담 수업과 외부강의 반영, 나이스로 보내는 내용과 같은 기준). 휴업·행사 칸은 세지 않습니다.</p>
+    <p className="hint" style={{ marginTop: 0 }}>편제 = 시수 편제표의 시수, 시간표 = 지금 연간시간표에 들어 있는 시수(전담 수업과 외부강의 반영, 나이스로 보내는 내용과 같은 기준). 휴업·행사 칸은 세지 않습니다. 이 창을 띄워 둔 채 시간표를 고치면 숫자가 바로 바뀝니다.</p>
     <div className="tblwrap"><table className="ov" style={{ width: '100%' }}>
       <thead><tr><th rowSpan={2} style={{ textAlign: 'left' }}>과목</th>{['1학기', '2학기', '연간'].map((h, i) => <th key={h} colSpan={3} style={{ ...bd(1), background: i + 1 === sem ? '#e6f0ff' : undefined }}>{h}</th>)}</tr>
         <tr>{[0, 1, 2].map(i => <React.Fragment key={i}><th style={bd(1)}>편제</th><th>시간표</th><th>차이</th></React.Fragment>)}</tr></thead>
@@ -2072,7 +2085,7 @@ function HoursModal({ cid, sem, plan, ctt, lessons, lecAt, tById, onClose }) {
       <span className="hint" style={{ flex: 1 }}>{plan?.updatedAt ? `시수 편제표: ${plan.year ? plan.year + '학년도 · ' : ''}${Object.keys(plan.byGrade || {}).sort().join(', ')}학년 · ${String(plan.updatedAt).slice(0, 10)} ${plan.updatedBy || ''} 올림` : '시수 편제표 없음'}</span>
       <button className="btn primary" onClick={onClose}>닫기</button>
     </div>
-  </Modal>;
+  </Win>;
 }
 
 // ---------- 전담시간표 ----------
