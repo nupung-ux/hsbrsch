@@ -476,7 +476,7 @@ if (SANDBOX) document.body.classList.add('sandbox');
 // 설정 › 학년도 · 학급에서 정한 학교 이름이 있으면 config.js보다 우선한다
 const applySchoolName = y => { SCHOOL = (y?.schoolName || '').trim() || CFG_SCHOOL.name; CFG.schoolFullName = (y?.schoolFullName || '').trim() || CFG_SCHOOL.full || (y?.schoolName ? SCHOOL : '');
   document.title = (SANDBOX ? '[연습용] ' : '') + (ARCH ? `[${ARCH}학년도 보관] ` : '') + `${SCHOOL} 통합 시간표`; };
-const VERSION = 'v16.18';
+const VERSION = 'v16.19';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -1799,12 +1799,14 @@ function ClassView({ hoursPlan, year, classList, teachers, ctt, lessons, lecture
     return s; }, [lessons, id, sem]);
   const lecAt = useMemo(() => { const m = {}; for (const lec of Object.values(lectures)) for (const sl of (lec.slots||[])) if (sl.classId===cid) m[slotKey(sl.date, sl.p)] = lec; return m; }, [lectures, cid]);
   const myLectures = useMemo(() => Object.values(lectures).filter(l => (l.slots||[]).some(sl=>sl.classId===cid)).map(l => ({ ...l, mine: l.slots.filter(sl=>sl.classId===cid).sort((a,b)=>a.date.localeCompare(b.date)||a.p-b.p) })), [lectures, cid]);
-  // 이 학기의 외부강의와 비교과를 표로: 매주 같은 요일과 교시면 줄여서 보여 준다
-  const lecRows = useMemo(() => { const ws = (T?.weeks||[]).filter(w=>w.start); if (!ws.length) return []; const a = ws[0].start, b = addDays(ws[ws.length-1].start, 7); const dow = d => DAYS[(new Date(d+'T00:00:00').getDay()+6)%7] || '';
-    return myLectures.map(l => { const mine = l.mine.filter(sl => sl.date>=a && sl.date<b); if (!mine.length) return null; const by = {}; for (const sl of mine) (by[sl.date] = by[sl.date]||[]).push(sl.p);
+  // 이 반의 외부강의와 비교과를 표로 (1, 2학기 모두): 매주 같은 요일과 교시면 줄여서 보여 준다
+  const lecRows = useMemo(() => { const dow = d => DAYS[(new Date(d+'T00:00:00').getDay()+6)%7] || '';
+    return myLectures.map(l => { const mine = l.mine; if (!mine.length) return null; const by = {}; for (const sl of mine) (by[sl.date] = by[sl.date]||[]).push(sl.p);
       const dates = Object.keys(by).sort(); const same = dates.every(d => dow(d)===dow(dates[0]) && by[d].join()===by[dates[0]].join());
       return { l, dates, n: dates.length, hours: mine.length, same, when: same ? `${dow(dates[0])} ${periodsText(by[dates[0]])}` : dates.map(d=>`${shortDate(d)} ${periodsText(by[d])}`).join(', '), term: dates.length>1 ? `${shortDate(dates[0])} ~ ${shortDate(dates[dates.length-1])}` : shortDate(dates[0]), past: dates[dates.length-1] < TODAY }; })
-      .filter(Boolean).sort((x,y) => x.dates[0].localeCompare(y.dates[0])); }, [myLectures, T]);
+      .filter(Boolean).sort((x,y) => x.dates[0].localeCompare(y.dates[0])); }, [myLectures]);
+  // 표의 줄을 누르면 그 강의의 첫 주로: 다른 학기면 학기를 바꾼 뒤 이동
+  const goLecWeek = date => { const w2 = year.semesters?.[2]?.weeks; const sm = (w2?.length && date >= w2[0].start) ? 2 : 1; const go = () => document.querySelector(`tr[data-ws="${mondayOf(date)}"]`)?.scrollIntoView({ block:'center', behavior:'smooth' }); if (sm!==sem) { setSem(sm); setTimeout(go, 250); } else go(); };
   // 이 반을 맡는 전담의 과목별 시수 (현재/기준)
   const subjectStats = useMemo(() => { const out = []; for (const t0 of teachers) { const t = normTeacher(t0); for (const sub of t.subjects) { if (!(sub.classes||[]).includes(cid)) continue; const h = subjectHours(sub, t.id, cid, sem, lessons, ctt); out.push({ teacher:t, sub, n:h.n, exp:h.exp, mode:h.mode }); } } return out; }, [teachers, lessons, ctt, cid, sem]);
   const options = subjectStats.map(x=>({ teacherId:x.teacher.id, subject:x.sub.subject, label:`${x.sub.subject} ${x.teacher.name}`, color:x.teacher.color }));
@@ -1863,9 +1865,9 @@ function ClassView({ hoursPlan, year, classList, teachers, ctt, lessons, lecture
             if (L[from] && lecAt[from]) { setModal({ type:'confirm', title:'어느 것을 옮길까요?', body:<p>{fmtDate(parseKey(from).date)} {parseKey(from).p}교시에는 <b>전담 {L[from].t}</b> 수업과 <b>{lecName(lecAt[from])}</b>가 겹쳐 있습니다.</p>, actions:[{label:'취소',on:()=>setModal(null)},{label:'외부강의 옮기기',on:()=>requestMoveLecture(cid, sem, from, k)},{label:'전담 수업 옮기기',primary:true,on:()=>requestMove(cid, sem, from, k)}] }); return; }
             if (L[from]) requestMove(cid, sem, from, k); else if (lecAt[from]) requestMoveLecture(cid, sem, from, k); else if (T?.cells?.[from]?.k==='e') requestMoveEvent(cid, sem, from, k); else if (T?.cells?.[from]?.t && swapCellSubject) swapCellSubject(cid, sem, from, k); }} />
         <p className="hint">{T.source==='blank' ? '빈 시간표로 시작' : '올린 사람'} {T.uploadedBy} · {T.uploadedAt?.slice(0,16).replace('T',' ')}{edit && ' · 빈 칸이나 담임 과목 칸을 누르면 전담 수업, 행사, 담임 과목 넣기. 전담 칸 누르면 삭제, 행사 칸 누르면 수정. 전담, 행사, 외부강의 칸은 끌어서 놓으면 이동하고, 「담임 과목도 보기」를 켜면 담임 과목도 끌어서 옮길 수 있습니다.'} · <span className="tag">외</span> 외부강의 <span className="tag b">영·보·상</span> 영양·보건·상담</p>
-        {lecRows.length>0 && <div className="card" style={{margin:'8px 0 0'}}><h3>{classLabel(cid)} {sem}학기 외부강의와 비교과 <span className="hint" style={{fontWeight:400}}>줄을 누르면 시간표에서 그 강의의 첫 주로 이동합니다</span></h3>
-          <div className="tblwrap"><table className="ov" style={{width:'100%'}}><thead><tr><th>구분</th><th>강의명</th><th>과목</th><th>강사</th><th>장소</th><th>요일과 교시</th><th>기간</th><th>횟수</th></tr></thead>
-            <tbody>{lecRows.map(r => <tr key={r.l.id} style={{cursor:'pointer',opacity:r.past?.55:1}} title={r.past ? '끝난 강의' : ''} onClick={()=>document.querySelector(`tr[data-ws="${mondayOf(r.dates[0])}"]`)?.scrollIntoView({ block:'center', behavior:'smooth' })}>
+        {lecRows.length>0 && <div className="card" style={{margin:'8px 0 0'}}><h3>{classLabel(cid)} 외부강의와 비교과 <span className="hint" style={{fontWeight:400}}>줄을 누르면 시간표에서 그 강의의 첫 주로 이동합니다</span></h3>
+          <div className="tblwrap"><table className="ov" style={{width:'100%',color:'var(--ink,#1f2933)'}}><thead><tr><th style={{fontWeight:700}}>구분</th><th style={{fontWeight:700}}>강의명</th><th style={{fontWeight:700}}>과목</th><th style={{fontWeight:700}}>강사</th><th style={{fontWeight:700}}>장소</th><th style={{fontWeight:700}}>요일과 교시</th><th style={{fontWeight:700}}>기간</th><th style={{fontWeight:700}}>횟수</th></tr></thead>
+            <tbody>{lecRows.map(r => <tr key={r.l.id} style={{cursor:'pointer'}} onClick={()=>goLecWeek(r.dates[0])}>
               <td><span className={'tag'+(isNoncurr(r.l)?' b':'')}>{r.l.kind}</span></td><td style={{textAlign:'left',whiteSpace:'normal'}}><b>{lecName(r.l)}</b></td><td>{r.l.subject && !isNoncurr(r.l) ? subjectName(r.l.subject) : ''}</td><td>{r.l.instructor||''}</td><td>{r.l.room||''}</td>
               <td style={r.same ? null : {textAlign:'left',whiteSpace:'normal'}}>{r.when}</td><td>{r.term}</td><td>{r.n}회{r.hours!==r.n ? ` (${r.hours}차시)` : ''}</td></tr>)}</tbody></table></div>
         </div>}
