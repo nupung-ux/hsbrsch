@@ -69,6 +69,8 @@
   .planwrap iframe{flex:1;border:0;width:100%;background:#fff}
   .withmemo{display:flex;gap:16px;align-items:flex-start}
   .withmemo .main{flex:0 0 auto;min-width:0}
+  .withmemo .main>p.hint,.withmemo .main>.card{width:0;min-width:100%;box-sizing:border-box} /* 설명글과 아래 표는 시간표 너비를 넘지 않게 (길어도 메모장을 밀어내지 않음) */
+  .withmemo .main>.card .tblwrap{overflow-x:auto}
   .sidecol{flex:1 1 420px;min-width:380px;max-width:760px;display:flex;flex-direction:column;gap:12px;position:sticky;top:calc(var(--fixed, 60px) + 10px);max-height:calc(100vh - var(--fixed, 60px) - 40px);overflow:auto;padding-right:2px}
   .sidecol .card{margin:0;padding:12px 14px}
   .sidecol .card h3{margin:0 0 8px;font-size:15px}
@@ -476,7 +478,7 @@ if (SANDBOX) document.body.classList.add('sandbox');
 // 설정 › 학년도 · 학급에서 정한 학교 이름이 있으면 config.js보다 우선한다
 const applySchoolName = y => { SCHOOL = (y?.schoolName || '').trim() || CFG_SCHOOL.name; CFG.schoolFullName = (y?.schoolFullName || '').trim() || CFG_SCHOOL.full || (y?.schoolName ? SCHOOL : '');
   document.title = (SANDBOX ? '[연습용] ' : '') + (ARCH ? `[${ARCH}학년도 보관] ` : '') + `${SCHOOL} 통합 시간표`; };
-const VERSION = 'v16.19';
+const VERSION = 'v16.20';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
