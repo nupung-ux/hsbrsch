@@ -173,7 +173,7 @@
   table.tt td.slot{width:var(--cell);position:relative;user-select:none}
   table.tt td.slot.h{background:var(--holiday);color:var(--danger);font-size:13px}
   table.tt td.slot.e{color:var(--event);text-decoration:underline;text-underline-offset:3px}
-  table.tt td.slot.faint{color:#c4c9d0}
+  table.tt td.slot.faint{color:#8a93a0}
   table.tt td.slot.lesson{font-weight:700;cursor:grab}
   table.tt th.lunchh{background:#eef6ff;color:#2b5aa8}
   table.tt td.slot.lunch{background:#eef6ff}
@@ -483,7 +483,7 @@ if (SANDBOX) document.body.classList.add('sandbox');
 // 설정 › 학년도 · 학급에서 정한 학교 이름이 있으면 config.js보다 우선한다
 const applySchoolName = y => { SCHOOL = (y?.schoolName || '').trim() || CFG_SCHOOL.name; CFG.schoolFullName = (y?.schoolFullName || '').trim() || CFG_SCHOOL.full || (y?.schoolName ? SCHOOL : '');
   document.title = (SANDBOX ? '[연습용] ' : '') + (ARCH ? `[${ARCH}학년도 보관] ` : '') + `${SCHOOL} 통합 시간표`; };
-const VERSION = 'v16.21';
+const VERSION = 'v16.22';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -1784,9 +1784,10 @@ function ClassView({ hoursPlan, year, classList, teachers, ctt, lessons, lecture
   // 전담이면 내가 맡은 학급을 목록 위에, 처음 열 때도 그중 첫 반
   const myClasses = useMemo(() => { const t = teachers.find(x=>x.id===myTeacherId); return t ? classList.filter(c => teacherClasses(t).includes(c)) : []; }, [teachers, classList, myTeacherId]);
   const otherClasses = useMemo(() => classList.filter(c => !myClasses.includes(c)), [classList, myClasses]);
-  const [cid, setCid] = useState(location.hash.match(/#\/class\/([^/]+)/)?.[1] || defaultCid || myClasses[0] || classList[0] || '');
+  const [cid, setCid] = useState(location.hash.match(/#\/class\/([^/]+)/)?.[1] || defaultCid || myClasses[0] || readPref('lastClass', '') || classList[0] || ''); // 역할이 없으면 지난번에 보던 반
   const [sem, setSem] = useState(() => semOfToday(year));
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAllRaw] = useState(() => readPref('showAll', false)); // 담임 과목도 보기: 이 브라우저에 기억
+  const setShowAll = v => { setShowAllRaw(v); writePref('showAll', v); };
   const [neisOpen, setNeisOpen] = useState(false);
   const [hoursOpen, setHoursOpen] = useState(false);
   const dragRef = useRef(null);
@@ -1803,7 +1804,7 @@ function ClassView({ hoursPlan, year, classList, teachers, ctt, lessons, lecture
     if (!files.length) { if (all.some(f=>/\.hwp$/i.test(f.name))) setModal({ type:'confirm', title:'hwp 파일은 올릴 수 없습니다', body:<p>한글에서 <b>다른 이름으로 저장 → 파일 형식 「HWPX 문서 (*.hwpx)」</b>로 저장한 뒤 올려 주세요.</p>, actions:[{label:'닫기',on:()=>setModal(null)},{label:'올리는 방법 보기',primary:true,on:()=>setModal({type:'uploadHelp'})}] }); else toast('hwpx 파일만 올릴 수 있습니다.'); return; }
     onUpload(files); };
   useEffect(()=>{ if (classList.length && (!cid || !classList.includes(cid))) setCid(myClasses[0] || classList[0]); }, [classList]);
-  useEffect(()=>{ if (cid) history.replaceState(null,'',`#/class/${cid}`); }, [cid]);
+  useEffect(()=>{ if (cid) { history.replaceState(null,'',`#/class/${cid}`); writePref('lastClass', cid); } }, [cid]);
   const id = `${cid}_${sem}`; const T = ctt[id]; const L = lessons[id]?.slots || {};
   const edit = canEditClass(cid);
   const tById = Object.fromEntries(teachers.map(t=>[t.id,t]));
