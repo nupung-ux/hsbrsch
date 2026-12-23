@@ -483,7 +483,7 @@ if (SANDBOX) document.body.classList.add('sandbox');
 // 설정 › 학년도 · 학급에서 정한 학교 이름이 있으면 config.js보다 우선한다
 const applySchoolName = y => { SCHOOL = (y?.schoolName || '').trim() || CFG_SCHOOL.name; CFG.schoolFullName = (y?.schoolFullName || '').trim() || CFG_SCHOOL.full || (y?.schoolName ? SCHOOL : '');
   document.title = (SANDBOX ? '[연습용] ' : '') + (ARCH ? `[${ARCH}학년도 보관] ` : '') + `${SCHOOL} 통합 시간표`; };
-const VERSION = 'v16.22';
+const VERSION = 'v16.23';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -3392,7 +3392,7 @@ function PlanFrame() {
     <div className="bar" style={{padding:'6px 18px'}}><span className="hint">월간운영계획 화면 그대로입니다. 여기서 입력한 내용은 월간운영계획에 바로 저장됩니다.</span><div className="spacer"/>
       <button className="btn" onClick={()=>{ try { ref.current.contentWindow.location.reload(); } catch { ref.current.src = src; } }}>새로고침</button>
       <a className="btn" href={src} target="_blank" rel="noopener" style={{textDecoration:'none'}}>새 창으로 열기 ↗</a></div>
-    <iframe ref={ref} src={src} title="월간운영계획" />
+    <iframe ref={ref} src={src} title="월간운영계획" allow="fullscreen" allowFullScreen />
   </div>;
 }
 
