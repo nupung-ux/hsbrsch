@@ -483,7 +483,7 @@ if (SANDBOX) document.body.classList.add('sandbox');
 // 설정 › 학년도 · 학급에서 정한 학교 이름이 있으면 config.js보다 우선한다
 const applySchoolName = y => { SCHOOL = (y?.schoolName || '').trim() || CFG_SCHOOL.name; CFG.schoolFullName = (y?.schoolFullName || '').trim() || CFG_SCHOOL.full || (y?.schoolName ? SCHOOL : '');
   document.title = (SANDBOX ? '[연습용] ' : '') + (ARCH ? `[${ARCH}학년도 보관] ` : '') + `${SCHOOL} 통합 시간표`; };
-const VERSION = 'v16.24';
+const VERSION = 'v16.25';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -1894,7 +1894,7 @@ function ClassView({ hoursPlan, year, classList, teachers, ctt, lessons, lecture
   </div>;
 }
 
-// ---------- 나이스로 보내기 (크롬 확장프로그램 「나이스 시간표 입력 도우미」와 연결) ----------
+// ---------- 나이스로 보내기 (크롬 확장프로그램 「너펑 학교 업무 도우미」와 연결. 내려받는 곳은 예산 관리 프로그램과 같은 주소 한 곳) ----------
 // 담임 수업은 "과목(반 번호)"로, 전담 수업은 "과목(전담 이름)"으로 보낸다. 확장프로그램이 반 번호를 담임 이름으로 바꿔 나이스 메뉴에서 고른다.
 const NEIS_SUBJ = { 국:'국어', 수:'수학', 사:'사회', 도:'도덕', 과:'과학', 실:'실과', 체:'체육', 음:'음악', 미:'미술', 영:'영어', 바:'바른 생활', 슬:'슬기로운 생활', 즐:'즐거운 생활', 자:'자율·자치활동', 동:'동아리활동', 진:'진로활동', 봉:'봉사활동' };
 function neisBuild(cid, T, L, lecAt, tById) {
@@ -1956,13 +1956,14 @@ function NeisSend({ cid, sem, T, L, lecAt, tById, onClose }) {
   const opt = (v, label, sub, disabled) => <label style={{display:'flex',gap:8,alignItems:'flex-start',padding:'6px 0',opacity:disabled?.5:1}}><input type="radio" style={{width:'auto',marginTop:3}} name="neisMode" checked={mode===v} disabled={disabled} onChange={()=>{ setMode(v); setState(null); }}/><span><b>{label}</b><br/><span className="hint">{sub}</span></span></label>;
   return <Modal title={`나이스로 보내기 · ${classLabel(cid)} ${sem}학기`} onClose={onClose} wide>
     {ext === 'missing' ? <div>
-      <p className="warn" style={{marginTop:0}}>크롬 확장프로그램 「나이스 시간표 입력 도우미」가 이 브라우저에 없거나 꺼져 있습니다.</p>
+      <p className="warn" style={{marginTop:0}}>크롬 확장프로그램 「너펑 학교 업무 도우미」가 이 브라우저에 없거나 꺼져 있습니다.</p>
       <ol style={{lineHeight:1.9,paddingLeft:22,margin:'0 0 10px'}}>
-        <li><a href="neis-helper.zip" download>neis-helper.zip 내려받기</a> → 압축을 풀어 폴더로 둡니다. (이 폴더는 지우면 안 됩니다)</li>
+        <li><a href="https://nupung-ux.github.io/yesan-demo/nupung-helper.zip" download>nupung-helper.zip 내려받기</a> → 압축을 풀고, 안의 <b>nupung-helper</b> 폴더를 문서 폴더처럼 지워지지 않을 곳에 둡니다.</li>
         <li>크롬 주소창에 <code>chrome://extensions</code> 입력 → 오른쪽 위 <b>개발자 모드</b> 켜기</li>
-        <li><b>압축해제된 확장 프로그램을 로드합니다</b> → 방금 푼 폴더 선택</li>
+        <li><b>압축해제된 확장 프로그램을 로드합니다</b> → 방금 둔 <b>nupung-helper</b> 폴더 선택</li>
         <li>이 페이지를 새로고침(F5)한 뒤 다시 [나이스로 보내기]를 누릅니다.</li>
       </ol>
+      <p className="hint">예산 관리 프로그램에서 받는 것과 같은 확장프로그램입니다. 이미 설치했다면 켜져 있는지만 확인합니다. 예전 「나이스 시간표 입력 도우미」가 있으면 삭제합니다. 같이 켜 두면 나이스에 단추가 두 개 생깁니다.</p>
       <p className="hint">엣지에서는 <code>edge://extensions</code>에서 같은 방법으로 설치합니다. 나이스를 여는 브라우저와 같은 브라우저에 설치해야 합니다.</p>
       <div className="row" style={{justifyContent:'flex-end',marginTop:12}}><button className="btn primary" onClick={onClose}>닫기</button></div>
     </div> : state?.ok ? <div>
