@@ -209,9 +209,18 @@
   .modal{background:#fff;border-radius:10px;padding:22px 24px;min-width:380px;max-width:760px;max-height:88vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.25)}
   .modal.wide{max-width:min(1180px,96vw);width:min(1180px,96vw)}
   .modal h2{margin:0 0 12px;font-size:17px}
-  .tedit table.form{min-width:980px}
-  .tedit table.form th{white-space:nowrap}
-  .tedit .tblwrap{overflow-x:auto}
+  .subj{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:#fafbfc}
+  .subj-top{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+  .subj-top label{display:grid;gap:3px;font-size:13px;color:var(--muted)}
+  .subj select,.subj input{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:14px;color:var(--ink);box-sizing:border-box}
+  .cp.subj-gr{display:flex;flex-direction:row;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  .subj-gr .lb{font-size:13px;color:var(--muted);margin-right:4px}
+  .subj-rows{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}
+  .sg{display:grid;grid-template-columns:64px 260px 110px minmax(200px,280px);gap:16px;align-items:center;padding:5px 0}
+  .sgh{font-size:13px;color:var(--muted);padding-bottom:0}
+  .sg .hrs{display:flex;gap:14px}.sg .hrs label{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--muted);white-space:nowrap}.sg .hrs input{width:72px}
+  .sg .cp .allb{font-weight:400;color:var(--muted);width:auto;padding:0 8px}
+  @media(max-width:700px){.sgh{display:none}.sg{grid-template-columns:64px 1fr;border-bottom:1px solid var(--line)}.sg>select,.sg>.hrs{grid-column:2}}
   .modal .row{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
   .setwin-bg{position:fixed;inset:0;background:rgba(20,25,35,.5);z-index:40;display:flex;align-items:center;justify-content:center}
   .setwin{background:var(--paper,#f5f6f8);width:min(1320px,96vw);height:94vh;border-radius:12px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.3)}
@@ -494,7 +503,7 @@ if (SANDBOX) document.body.classList.add('sandbox');
 // 설정 › 학년도 · 학급에서 정한 학교 이름이 있으면 config.js보다 우선한다
 const applySchoolName = y => { SCHOOL = (y?.schoolName || '').trim() || CFG_SCHOOL.name; CFG.schoolFullName = (y?.schoolFullName || '').trim() || CFG_SCHOOL.full || (y?.schoolName ? SCHOOL : '');
   document.title = (SANDBOX ? '[연습용] ' : '') + (ARCH ? `[${ARCH}학년도 보관] ` : '') + `${SCHOOL} 통합 시간표`; };
-const VERSION = 'v16.35';
+const VERSION = 'v16.36';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -647,21 +656,25 @@ function normalizeTeachers(ts) {
   const list = ts.filter(t=>t.name).map(t0 => { const t = normTeacher(t0); const { subject, coverage, classes, semHours, ...rest } = t;
     return { ...rest, id: t.id || ('t'+Math.random().toString(36).slice(2,8)), subjects: t.subjects.filter(x=>x.subject).map(({classesText,...x}) => ({ ...x, classes: classesText!=null ? classesText.split(/[,\s]+/).filter(Boolean) : (x.classes||[]) })) }; });
   // 같은 반 같은 과목을 두 전담이 맡는 것은 담당 학기가 다르거나, 같은 학기라도 둘 다 「일부 전담」이면 된다
-  const seen = {}; const dups = [];
-  for (const t of list) { if (t.type==='coop') continue; for (const x of t.subjects) for (const c of x.classes) for (const sm of [1,2]) { if (!inSem(x, sm)) continue; const k = `${x.subject}|${c}|${sm}`; const o = (seen[k] ||= []).find(o => o.id!==t.id && (o.cov!=='partial' || x.coverage!=='partial')); if (o) { const d = { c, subject: x.subject, a: o.name, b: t.name }; if (!dups.some(z=>z.c===d.c && z.subject===d.subject && z.a===d.a && z.b===d.b)) dups.push(d); } seen[k].push({ id: t.id, name: t.name, cov: x.coverage||'full' }); } }
-  return { list, dups };
+  const seen = {}; const dups = [], shares = [];
+  for (const t of list) { if (t.type==='coop') continue; for (const x of t.subjects) for (const c of x.classes) for (const sm of [1,2]) { if (!inSem(subAt(x, c), sm)) continue; const k = `${x.subject}|${c}|${sm}`; for (const o of (seen[k] ||= [])) { if (o.id===t.id) continue; const arr = o.cov==='partial' && x.coverage==='partial' ? shares : dups; if (!arr.some(z=>z.c===c && z.subject===x.subject && z.a===o.name && z.b===t.name)) arr.push({ c, subject: x.subject, a: o.name, b: t.name }); } seen[k].push({ id: t.id, name: t.name, cov: x.coverage||'full' }); } }
+  return { list, dups, shares };
 }
 // 담당 학기: sems 가 비어 있으면 1·2학기 모두, '1' 또는 '2'면 그 학기만
 const inSem = (sub, sem) => !sub.sems || String(sub.sems)===String(sem);
 const dupLabel = dups => { const g = {}; for (const d of dups) (g[`${d.subject}|${d.a}|${d.b}`] ||= []).push(classCode(d.c)); return Object.entries(g).map(([k, cs]) => { const [su, a, b] = k.split('|'); return `${cs.join(', ')} ${subjectName(su)}: ${a}, ${b}`; }); };
-function DupNote({ dups }) { if (!dups.length) return null; return <div style={{background:'#fdecec',borderRadius:8,padding:'10px 14px',margin:'10px 0'}}><div className="warn" style={{fontWeight:700}}>같은 학기에 같은 반 같은 과목을 두 전담이 맡고 있습니다</div>{dupLabel(dups).map((x,i)=><div key={i}><b>{x}</b></div>)}<div className="hint" style={{marginTop:4}}>학기를 나누어 맡으면 두 사람의 「담당 학기」를 1학기만, 2학기만으로 고르세요. 같은 학기에 시간을 나누어 맡으면 두 사람 모두 범위를 「일부 전담」으로 바꾸세요.</div></div>; }
+function DupNote({ dups, shares = [] }) { if (!dups.length) return shares.length ? <div style={{background:'#fff8e1',borderRadius:8,padding:'10px 14px',margin:'10px 0'}}><b>같은 학기에 두 전담이 나누어 맡는 반입니다</b>{dupLabel(shares).map((x,i)=><div key={i}>{x}</div>)}<div className="hint" style={{marginTop:4}}>이대로 저장할 수 있고, 시간표를 올릴 때 누가 어느 시간에 들어가는지 고릅니다. 1학기와 2학기를 나누어 맡는 것이라면 「담당 학기」를 골라 주세요.</div></div> : null; return <div style={{background:'#fdecec',borderRadius:8,padding:'10px 14px',margin:'10px 0'}}><div className="warn" style={{fontWeight:700}}>같은 학기에 같은 반 같은 과목을 두 전담이 맡고 있습니다</div>{dupLabel(dups).map((x,i)=><div key={i}><b>{x}</b></div>)}<div className="hint" style={{marginTop:4}}>학기를 나누어 맡으면 두 사람의 「담당 학기」를 1학기만, 2학기만으로 고르세요. 같은 학기에 시간을 나누어 맡으면 두 사람 모두 범위를 「일부 전담」으로 바꾸세요.</div></div>; }
+// 학년별 설정: sub.byGrade = { '4': { sems, semHours1, semHours2, yearHours } }. 학년에 따로 넣은 값이 없으면 담당 항목의 공통 값을 쓴다 (예전 자료)
+const subOfGrade = (sub, g) => { const o = sub.byGrade?.[g] || {}; return { ...sub, sems: o.sems ?? sub.sems, semHours1: o.semHours1 ?? sub.semHours1, semHours2: o.semHours2 ?? sub.semHours2, yearHours: o.yearHours ?? sub.yearHours }; };
+const subAt = (sub, classId) => subOfGrade(sub, gradeOf(classId));
 const semHoursOf = (sub, sem) => { const v = sem===2 ? sub.semHours2 : sub.semHours1; return v ? Number(v) : null; };
 // 과목별 시수 현황: 학기별(기본) 또는 연간 기준
-function subjectHours(sub, tid, classId, sem, lessons, ctt) {
+function subjectHours(sub0, tid, classId, sem, lessons, ctt) {
+  const sub = subAt(sub0, classId);
   const cnt = sm => Object.values(lessons[`${classId}_${sm}`]?.slots||{}).filter(l=>l.teacherId===tid && canonSubject(l.t)===canonSubject(sub.subject)).length;
   const fileTot = sm => { const T = ctt[`${classId}_${sm}`]; if (!T) return null; return sub.subject==='창' ? (T.totals?.['창체'] ?? null) : (Object.entries(T.totals||{}).find(([k])=>k.startsWith(sub.subject))?.[1] ?? null); };
-  if (sub.hoursMode==='year') { const f1 = fileTot(1), f2 = fileTot(2); return { mode:'year', skip: !inSem(sub, sem) && !cnt(sem), n: cnt(1)+cnt(2), exp: sub.coverage==='full' ? ((inSem(sub,1) ? f1??0 : 0)+(inSem(sub,2) ? f2??0 : 0) || null) : (sub.yearHours ? Number(sub.yearHours) : null), has: !!ctt[`${classId}_1`] || !!ctt[`${classId}_2`] }; }
-  return { mode:'sem', skip: !inSem(sub, sem) && !cnt(sem), n: cnt(sem), exp: !inSem(sub, sem) ? 0 : sub.coverage==='full' ? fileTot(sem) : semHoursOf(sub, sem), has: !!ctt[`${classId}_${sem}`] };
+  if (sub.hoursMode==='year') { const f1 = fileTot(1), f2 = fileTot(2); return { mode:'year', skip: !inSem(sub, sem) && !cnt(sem), n: cnt(1)+cnt(2), exp: sub.coverage==='full' && !sub.yearHours ? ((inSem(sub,1) ? f1??0 : 0)+(inSem(sub,2) ? f2??0 : 0) || null) : (sub.yearHours ? Number(sub.yearHours) : null), has: !!ctt[`${classId}_1`] || !!ctt[`${classId}_2`] }; }
+  return { mode:'sem', skip: !inSem(sub, sem) && !cnt(sem), n: cnt(sem), exp: !inSem(sub, sem) ? 0 : semHoursOf(sub, sem) ?? (sub.coverage==='full' ? fileTot(sem) : null), has: !!ctt[`${classId}_${sem}`] };
 }
 // 전담 수업이 쓰는 특별실: 과목별 설정이 있으면 그것, 없으면 전담의 주 사용 특별실
 const roomForLesson = (t0, subjectLetter) => { if (!t0) return ''; const t = normTeacher(t0); const su = t.subjects.find(x => canonSubject(x.subject)===canonSubject(subjectLetter)); return (su && su.room) || t.room || ''; };
@@ -674,9 +687,9 @@ function computeAssignments(parsed, teachers, patternChoices) {
   const slots = {}; const report = []; const needPattern = [];
   for (const tc0 of teachers) {
     const tc = normTeacher(tc0); if (tc.type==='coop') continue;
-    for (const sub of tc.subjects) {
-      const s = sub.subject; if (!s || !(sub.classes||[]).includes(parsed.classId) || !inSem(sub, parsed.sem)) continue;
-      const shared = teachers.some(o => o.id!==tc.id && o.type!=='coop' && normTeacher(o).subjects.some(x => x.subject===s && (x.classes||[]).includes(parsed.classId) && inSem(x, parsed.sem))); // 같은 학기에 다른 전담과 나누어 맡음
+    for (const sub0 of tc.subjects) {
+      const sub = subAt(sub0, parsed.classId); const s = sub.subject; if (!s || !(sub.classes||[]).includes(parsed.classId) || !inSem(sub, parsed.sem)) continue;
+      const shared = teachers.some(o => o.id!==tc.id && o.type!=='coop' && normTeacher(o).subjects.some(x => x.subject===s && (x.classes||[]).includes(parsed.classId) && inSem(subAt(x, parsed.classId), parsed.sem))); // 같은 학기에 다른 전담과 나누어 맡음
       const pid = `${tc.id}|${s}`;
       const cand = Object.entries(parsed.grid).filter(([k,v]) => matchSubject(s, v.t) && v.k!=='h');
       let chosen = [];
@@ -695,9 +708,9 @@ function computeAssignments(parsed, teachers, patternChoices) {
       for (const [k,v] of chosen) { if (slots[k] && slots[k].teacherId!==tc.id) report.push({ teacher: tc, subject: s, dup: `${k} 칸을 다른 전담도 담당으로 설정되어 있습니다.` }); slots[k] = { t: v.t, teacherId: tc.id, from: 'hwpx' }; }
       const coloredN = cand.filter(([k,v]) => v.bg).length;
       const fileTotal = s==='창' ? (parsed.totals['창체'] ?? (['자율','동아리','봉사','진로'].reduce((a,n)=>a+(parsed.totals[n]||0),0) || null)) : (Object.entries(parsed.totals).find(([n]) => n.startsWith(s))?.[1] ?? null);
-      const expected = sub.coverage==='full' ? fileTotal : semHoursOf(sub, parsed.sem);
+      const own = sub.hoursMode==='year' ? null : semHoursOf(sub, parsed.sem); const expected = own ?? (sub.coverage==='full' ? fileTotal : null);
       const warn = sub.coverage==='full' && coloredN>0 && coloredN<cand.length ? `색칠된 칸은 ${coloredN}개인데 전체 ${cand.length}개를 전담으로 잡았습니다. 담임과 나누는 과목이면 설정을 "일부 전담"으로 바꿔 주세요.` : null;
-      report.push({ teacher: tc, subject: s, pid, count: chosen.length, expected, coverage: sub.coverage, warn });
+      report.push({ teacher: tc, subject: s, pid, count: chosen.length, expected, own: own!=null, coverage: sub.coverage, warn });
     }
   }
   return { slots, report, needPattern };
@@ -795,7 +808,7 @@ async function seedSandbox(roomName) {
   const classes = []; for (let g=1; g<=6; g++) for (let c=1; c<=4; c++) classes.push(`${g}-${c}`);
   const rooms = ['과학실','음악실','체육관','영어실','컴퓨터실'].map(name=>({name}));
   const year = { year: y, domain: '', grades, kinder: 0, rooms, extraSubs: '교감, 교장', lunchMin: 30, bell: DEFAULT_BELL, calendarTarget: 'test', semesters: { 1:{ weeks: w1 }, 2:{ weeks: w2 } }, semStart: {1: w1[0].start, 2: w2[0].start}, semCount: {1:18, 2:20}, roomName };
-  const T = (id, name, color, subject, cls, hours, room) => ({ id, name, color, type:'normal', subjects:[{ subject, coverage:'full', classes: cls, semHours1: String(hours), semHours2: String(hours), hoursMode:'sem', room }] });
+  const T = (id, name, color, subject, cls, hours, room) => ({ id, name, color, type:'normal', subjects:[{ subject, coverage:'full', classes: cls, semHours1:'', semHours2:'', hoursMode:'sem', room }] });
   const g = n => classes.filter(c => gradeOf(c)===String(n));
   const teachers = [ T('t46s','46과학','#fff3b0','과',[...g(4),...g(6)],2,'과학실'), T('t35s','35과학','#ffe4b3','과',[...g(3),...g(5)],2,'과학실'), T('tche','체육','#bfe6ff','체',[...g(3),...g(4),...g(5),...g(6)],1,'체육관'), T('t35e','35영어','#d5f5d0','영',[...g(3),...g(5)],1,'영어실'), T('t46e','46영어','#e8dcff','영',[...g(4),...g(6)],1,'영어실') ];
   // 전담 시간 배치 (요일 0~4, 교시) — 같은 전담이 같은 시간에 두 반을 맡지 않도록 고정 배치
@@ -1067,7 +1080,7 @@ function App() {
     return { set, a, b, moves, texts, warns, blocks };
   };
   // 담당이 바뀐 뒤, 이미 올라온 시간표의 수업을 새 담당 전담에게 넘길지 묻는다 (시간은 그대로, 전담만 바뀜)
-  const offerHandover = (list, onlyId) => { const covers = (t, c, sm, letter) => t.type!=='coop' && normTeacher(t).subjects.some(x => canonSubject(x.subject)===canonSubject(letter) && (x.classes||[]).includes(c) && inSem(x, sm)); const nm = id => list.find(t=>t.id===id)?.name || teacherNameOf(id) || '(지운 전담)';
+  const offerHandover = (list, onlyId) => { const covers = (t, c, sm, letter) => t.type!=='coop' && normTeacher(t).subjects.some(x => canonSubject(x.subject)===canonSubject(letter) && (x.classes||[]).includes(c) && inSem(subAt(x, c), sm)); const nm = id => list.find(t=>t.id===id)?.name || teacherNameOf(id) || '(지운 전담)';
     const L = {}, groups = {}; for (const [id, d] of Object.entries(lessons)) { const i = id.lastIndexOf('_'), c = id.slice(0, i), sm = Number(id.slice(i+1)); for (const [k, l] of Object.entries(d.slots||{})) { const from = list.find(t=>t.id===l.teacherId); if (!l.teacherId || from?.type==='coop' || (from && covers(from, c, sm, l.t))) continue; const to = list.filter(t=>covers(t, c, sm, l.t)); if (to.length!==1 || (onlyId && onlyId!==l.teacherId && onlyId!==to[0].id)) continue;
       (L[id] ||= { ...d.slots })[k] = { ...l, teacherId: to[0].id }; const g = groups[`${sm}|${canonSubject(l.t)}|${l.teacherId}|${to[0].id}`] ||= { sm, t: canonSubject(l.t), from: l.teacherId, to: to[0].id, n: {} }; g.n[c] = (g.n[c]||0)+1; } }
     const gs = Object.values(groups); if (!gs.length) return; const tos = new Set(gs.map(g=>g.to)); const busy = {}; let clash = 0; for (const [id, d] of Object.entries(lessons)) for (const [k, l] of Object.entries(L[id] || d.slots || {})) if (tos.has(l.teacherId)) { const x = l.teacherId+k; if (busy[x]) clash++; busy[x] = 1; }
@@ -2248,7 +2261,7 @@ function TeacherView({ freeForTeacher, year, teachers, ctt, lessons, lectures, c
     if (arr.length>1) { setModal({ type:'confirm', title:'어느 반 수업을 지울까요?', body:<p>{fmtDate(date)} {p}교시</p>, actions:[{label:'취소',on:()=>setModal(null)}, ...arr.map(l=>({ label: classLabel(l.classId)+' 지우기', on:()=>deleteLesson(l.classId, sem, key) }))] }); return; }
     if (holiday(key)) return;
     if (memo.cells?.[key]) { askText('메모 수정', memo.cells[key], v=>saveTeacherCell(tid, sem, key, v), `${fmtDate(date)} ${p}교시`); return; }
-    const opts = []; for (const sub of normTeacher(t).subjects) for (const c of (sub.classes||[])) { if (!inSem(sub, sem) || !ctt[`${c}_${sem}`]) continue; const cell = ctt[`${c}_${sem}`].cells?.[key]; if (!cell || cell.k==='h') continue; const taken = lessons[`${c}_${sem}`]?.slots?.[key]; opts.push({ teacherId:t.id, subject:sub.subject, classId:c, label:`${classLabel(c)} ${sub.subject}`, sub: taken ? `이미 ${taken.t} 수업 있음` : (cell.k==='e' ? `행사(${cell.t})` : `담임 ${cell.t}`), disabled: !!taken && taken.teacherId!==t.id }); }
+    const opts = []; for (const sub of normTeacher(t).subjects) for (const c of (sub.classes||[])) { if (!inSem(subAt(sub, c), sem) || !ctt[`${c}_${sem}`]) continue; const cell = ctt[`${c}_${sem}`].cells?.[key]; if (!cell || cell.k==='h') continue; const taken = lessons[`${c}_${sem}`]?.slots?.[key]; opts.push({ teacherId:t.id, subject:sub.subject, classId:c, label:`${classLabel(c)} ${sub.subject}`, sub: taken ? `이미 ${taken.t} 수업 있음` : (cell.k==='e' ? `행사(${cell.t})` : `담임 ${cell.t}`), disabled: !!taken && taken.teacherId!==t.id }); }
     opts.push({ free:true, label:'✎ 직접 글자 입력', sub:'행사, 출장, 연수 등 메모 (내 시간표에만 표시)' });
     setModal({ type:'pick', title:`${fmtDate(date)} ${p}교시에 추가`, hint:`${t.name} — 어느 반 수업인가요?`, options: opts, onPick: o=> o.free ? askText('메모 입력', '', v=>saveTeacherCell(tid, sem, key, v), `${fmtDate(date)} ${p}교시`) : askRepeat(o.classId, sem, key, o.teacherId, o.subject) });
   };
@@ -2610,20 +2623,39 @@ function StatusView({ year, teachers, classList, ctt, lessons, lectures, logs, i
 }
 
 // ---------- 학급 선택기 (학년 전체 / 반별) ----------
-function ClassPicker({ classList: all, value, onChange, excludeKinder }) {
-  const classList = excludeKinder ? all.filter(c=>!c.startsWith('유')) : all;
-  const sel = new Set(value||[]);
-  const grades = Array.from(new Set(classList.map(gradeOf)));
-  const toggle = (arr, on) => { const n = new Set(sel); arr.forEach(c => on ? n.add(c) : n.delete(c)); onChange(classList.filter(c=>n.has(c))); };
-  return <div className="cp">{grades.map(g => { const cs = classList.filter(c=>gradeOf(c)===g); const n = cs.filter(c=>sel.has(c)).length; const all = n===cs.length;
-    return <div key={g} className="g"><button type="button" className={'gr'+(all?' on':n?' part':'')} onClick={()=>toggle(cs, !all)} title={all?'학년 전체 해제':'학년 전체 선택'}>{g==='유'?'유치원':g+'학년'}</button>
-      {cs.map(c=><button type="button" key={c} className={sel.has(c)?'on':''} onClick={()=>toggle([c], !sel.has(c))}>{c.split('-')[1]}</button>)}</div>; })}</div>;
-}
 
+// 담당 과목 한 칸: 위에 과목과 범위, 고른 학년만 아래에 한 줄씩 (반, 담당 학기, 시수)
+function SubjectRow({ sub, classList: all, rooms, room0, onChange, onDelete }) {
+  const list = all.filter(c=>!c.startsWith('유')); const grades = Array.from(new Set(list.map(gradeOf))); const sel = new Set(sub.classes||[]); const of = g => list.filter(c=>gradeOf(c)===g);
+  const [open, setOpen] = useState([]); // 반을 모두 끈 학년도 줄은 남겨 둔다
+  const shown = grades.filter(g => open.includes(g) || of(g).some(c=>sel.has(c))); const year = (sub.hoursMode||'sem')==='year'; const full = sub.coverage!=='partial';
+  const setClasses = (n, more) => onChange({ ...sub, classes: list.filter(c=>n.has(c)), ...more });
+  const toggleGrade = g => { const n = new Set(sel); if (shown.includes(g)) { of(g).forEach(c=>n.delete(c)); setOpen(o=>o.filter(x=>x!==g)); const { [g]: _, ...byGrade } = sub.byGrade||{}; setClasses(n, { byGrade }); } else { of(g).forEach(c=>n.add(c)); setOpen(o=>[...o, g]); setClasses(n); } };
+  const toggle = (g, cs, on) => { const n = new Set(sel); cs.forEach(c => on ? n.add(c) : n.delete(c)); setOpen(o=>o.includes(g) ? o : [...o, g]); setClasses(n); };
+  const setG = (g, k, v) => onChange({ ...sub, byGrade: { ...(sub.byGrade||{}), [g]: { ...(sub.byGrade?.[g]||{}), [k]: v } } });
+  const num = (g, k, v, ph) => <label>{ph}<input type="number" min="0" value={v||''} placeholder={full ? '자동' : ''} onChange={e=>setG(g, k, e.target.value)} /></label>;
+  return <div className="subj">
+    <div className="subj-top">
+      <label><span>과목</span><select value={sub.subject||''} onChange={e=>onChange({ ...sub, subject:e.target.value })} style={{width:150}}><option value="">선택</option>{SUBJECTS.map(([l,n])=><option key={l} value={l}>{l} · {n}</option>)}</select></label>
+      <label title={full ? '전체 전담: 그 과목 수업을 모두 전담이 하는 경우. 연간시간표의 그 과목 칸이 전부 전담으로 잡힙니다.' : '일부 전담: 담임과 과목을 나누어 수업하는 경우. 담임이 연간시간표에서 전담 시간 칸에 색을 칠해 올려야 그 칸만 전담으로 잡힙니다.'}><span>범위 ⓘ</span><select value={sub.coverage||'full'} onChange={e=>onChange({ ...sub, coverage:e.target.value })} style={{width:110}}><option value="full">전체 전담</option><option value="partial">일부 전담</option></select></label>
+      <label title="이 과목 수업이 열리는 특별실. 고르면 그 수업이 특별실 시간표에 자동으로 표시됩니다"><span>특별실</span><select value={sub.room||room0||''} onChange={e=>onChange({ ...sub, room:e.target.value })} style={{width:150}}><option value="">없음 (교실)</option>{(rooms||[]).map(r=><option key={r.name} value={r.name}>{r.name}</option>)}{room0 && !(rooms||[]).some(r=>r.name===room0) && <option value={room0}>{room0} (목록에 없음)</option>}</select></label>
+      <label title="학기별: 1·2학기 각각 맞춤 / 연간: 1년 합계로만 맞춤(창체 등)"><span>시수 기준</span><select value={sub.hoursMode||'sem'} onChange={e=>onChange({ ...sub, hoursMode:e.target.value })} style={{width:90}}><option value="sem">학기별</option><option value="year">연간</option></select></label>
+      <div className="spacer"/><button className="btn danger" style={{padding:'2px 10px'}} onClick={onDelete} title="이 담당 과목 지우기">×</button>
+    </div>
+    <div className="cp subj-gr"><span className="lb">담당 학년</span>{grades.map(g=><button type="button" key={g} className={'gr'+(shown.includes(g)?' on':'')} onClick={()=>toggleGrade(g)}>{g}학년</button>)}{!shown.length && <span className="hint">학년을 누르면 반과 시수 칸이 나옵니다</span>}</div>
+    {shown.length>0 && <div className="subj-rows"><div className="sg sgh"><span>학년</span><span>담당 반</span><span>담당 학기</span><span>{year ? '시수 (학급당, 1년)' : '시수 (학급당)'}</span></div>
+      {shown.map(g => { const cs = of(g), on = cs.filter(c=>sel.has(c)).length; const v = subOfGrade(sub, g);
+        return <div key={g} className="sg" data-g={g}><b style={{background:gradeColor(cs[0]),borderRadius:6,padding:'3px 0',textAlign:'center'}}>{g}학년</b>
+          <div className="cp"><div className="g" style={{flexWrap:'wrap'}}>{cs.map(c=><button type="button" key={c} className={sel.has(c)?'on':''} onClick={()=>toggle(g, [c], !sel.has(c))}>{c.split('-')[1]}</button>)}<button type="button" className="allb" onClick={()=>toggle(g, cs, on!==cs.length)}>{on===cs.length ? '모두 끄기' : '모두'}</button>{on===0 && <span className="warn" style={{fontSize:13}}>반을 골라 주세요</span>}</div></div>
+          <select value={v.sems||''} onChange={e=>setG(g, 'sems', e.target.value)} style={v.sems ? {fontWeight:700,background:'#e6f0ff'} : undefined} title="같은 반 같은 과목을 1학기와 2학기에 서로 다른 전담이 맡을 때 나눕니다"><option value="">1·2학기</option><option value="1">1학기만</option><option value="2">2학기만</option></select>
+          <div className="hrs">{year ? num(g, 'yearHours', v.yearHours, '연간') : <>{inSem(v,1) && num(g, 'semHours1', v.semHours1, '1학기')}{inSem(v,2) && num(g, 'semHours2', v.semHours2, '2학기')}</>}</div></div>; })}
+      {full && <div className="hint" style={{marginTop:4}}>전체 전담은 시수를 비워 두면 올린 시간표 파일의 시수에 자동으로 맞춥니다. 넣으면 넣은 시수가 기준이 됩니다.</div>}</div>}
+  </div>;
+}
 function TeacherEditor({ t: t0, classList, onChange, onDelete, rooms }) {
-  const t = normTeacher(t0); const updT = (k,v)=>onChange({ ...t, [k]: v }); const updS = (si,k,v)=>updT('subjects', t.subjects.map((x,j)=>j===si?{...x,[k]:v}:x));
+  const t = normTeacher(t0); const updT = (k,v)=>onChange({ ...t, [k]: v });
   return <div className="tedit" style={{border:'1px solid var(--line)',borderRadius:8,padding:'10px 12px',marginBottom:10}}>
-        <div style={{display:'flex',gap:8,alignItems:'center',marginBottom:6}}>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:6}}>
           <input placeholder="이름" value={t.name||''} onChange={e=>updT('name',e.target.value)} style={{width:120,padding:'5px 6px',border:'1px solid var(--line)',borderRadius:4}}/>
           <input placeholder="이메일(선택)" value={t.email||''} onChange={e=>updT('email',e.target.value)} style={{width:240,padding:'5px 6px',border:'1px solid var(--line)',borderRadius:4}}/>
           <input type="color" value={t.color||'#fff3b0'} onChange={e=>updT('color',e.target.value)} style={{width:44,height:30,padding:0}}/>
@@ -2631,19 +2663,9 @@ function TeacherEditor({ t: t0, classList, onChange, onDelete, rooms }) {
           <div className="spacer"/>
           {onDelete && <button className="btn danger" style={{padding:'2px 8px'}} onClick={onDelete}>교사 삭제</button>}
         </div>
-        <div className="tblwrap"><table className="form"><thead><tr><th style={{width:140,minWidth:130}}>과목</th><th style={{width:120,minWidth:116}} title="전체 전담 = 그 과목을 모두 전담이 수업 / 일부 전담 = 담임과 나누어 수업 (마우스를 올리면 설명이 나옵니다)">범위 ⓘ</th><th style={{minWidth:265,whiteSpace:'nowrap'}}>담당 학급 <span className="hint" style={{fontWeight:400}}>(학년 버튼 = 전체, 숫자 = 반별)</span></th><th style={{width:108,minWidth:106}} title="같은 반 같은 과목을 1학기와 2학기에 서로 다른 전담이 맡을 때 나눕니다">담당 학기</th><th style={{width:100,minWidth:96}} title="학기별: 1·2학기 각각 맞춤 / 연간: 1년 합계로만 맞춤(창체 등)">시수 기준</th><th style={{width:140,minWidth:130}}>시수 (학급당)</th><th style={{width:150}} title="이 과목 수업이 열리는 특별실. 고르면 그 수업이 특별실 시간표에 자동으로 표시됩니다">특별실</th><th style={{width:40}}></th></tr></thead>
-        <tbody>{!t.subjects.length && <tr><td colSpan={8} className="hint" style={{padding:'14px 8px'}}>아직 담당 항목이 없습니다. 아래 [+ 담당 항목]을 눌러 과목과 학급을 넣어 주세요.</td></tr>}
-        {t.subjects.map((sub,si)=><tr key={si}>
-          <td><select value={sub.subject||''} onChange={e=>updS(si,'subject',e.target.value)}><option value="">선택</option>{SUBJECTS.map(([l,n])=><option key={l} value={l}>{l} · {n}</option>)}</select></td>
-          <td><select value={sub.coverage||'full'} onChange={e=>updS(si,'coverage',e.target.value)} title={sub.coverage==='partial' ? '일부 전담: 담임과 과목을 나누어 수업하는 경우. 담임이 연간시간표에서 전담 시간 칸에 색을 칠해 올려야 그 칸만 전담으로 잡힙니다.' : '전체 전담: 그 과목 수업을 모두 전담이 하는 경우. 연간시간표의 그 과목 칸이 전부 전담으로 잡힙니다.'}><option value="full" title="그 과목 수업을 모두 전담이 하는 경우">전체 전담</option><option value="partial" title="담임과 과목을 나누어 수업하는 경우 (색칠 칸만 전담)">일부 전담</option></select></td>
-          <td><ClassPicker classList={classList} excludeKinder value={sub.classes||[]} onChange={v=>updS(si,'classes',v)} /></td>
-          <td><select value={sub.sems||''} onChange={e=>updS(si,'sems',e.target.value)} style={sub.sems ? {fontWeight:700,background:'#e6f0ff'} : undefined}><option value="">1·2학기</option><option value="1">1학기만</option><option value="2">2학기만</option></select></td>
-          <td><select value={sub.hoursMode||'sem'} onChange={e=>updS(si,'hoursMode',e.target.value)}><option value="sem">학기별</option><option value="year">연간</option></select></td>
-          <td>{(sub.hoursMode||'sem')==='year' ? <input type="number" min="0" value={sub.yearHours||''} placeholder="연간" onChange={e=>updS(si,'yearHours',e.target.value)}/> : <div style={{display:'flex',gap:4,alignItems:'center'}}>{inSem(sub,1) && <input type="number" min="0" value={sub.semHours1||''} placeholder="1학기" onChange={e=>updS(si,'semHours1',e.target.value)}/>}{inSem(sub,2) && <input type="number" min="0" value={sub.semHours2||''} placeholder="2학기" onChange={e=>updS(si,'semHours2',e.target.value)}/>}</div>}</td>
-          <td><select value={sub.room||t.room||''} onChange={e=>updS(si,'room',e.target.value)} style={{width:140,padding:'5px 6px'}}><option value="">없음 (교실)</option>{(rooms||[]).map(r=><option key={r.name} value={r.name}>{r.name}</option>)}{t.room && !(rooms||[]).some(r=>r.name===t.room) && <option value={t.room}>{t.room} (목록에 없음)</option>}</select></td>
-          <td><button className="btn danger" style={{padding:'2px 8px'}} onClick={()=>updT('subjects', t.subjects.filter((_,j)=>j!==si))}>×</button></td>
-        </tr>)}</tbody></table></div>
-        <button className="btn" style={{marginTop:6,padding:'3px 10px'}} onClick={()=>updT('subjects',[...t.subjects,{subject:'',coverage:'full',classes:[],semHours1:'',semHours2:''}])}>+ 담당 항목</button>
+        {!t.subjects.length && <p className="hint" style={{margin:'10px 0'}}>아직 담당 항목이 없습니다. 아래 [+ 담당 과목]을 눌러 과목과 학년을 넣어 주세요.</p>}
+        {t.subjects.map((sub,si)=><SubjectRow key={si+'/'+t.subjects.length} sub={sub} classList={classList} rooms={rooms} room0={t.room} onChange={v=>updT('subjects', t.subjects.map((x,j)=>j===si?v:x))} onDelete={()=>updT('subjects', t.subjects.filter((_,j)=>j!==si))} />)}
+        <button className="btn" style={{marginTop:6,padding:'3px 10px'}} onClick={()=>updT('subjects',[...t.subjects,{subject:'',coverage:'full',classes:[],semHours1:'',semHours2:''}])}>+ 담당 과목</button>
       </div>;
 }
 
@@ -2657,11 +2679,11 @@ function TeacherSelfModal({ teachers, teacherId, classList, rooms, onSaved, onCl
     const all = isNew ? [...teachers, { ...t, name: t.name.trim() }] : teachers.map(x=>x.id===teacherId ? t : x); const { list, dups } = normalizeTeachers(all);
     if (dups.length) { toast(`저장하지 않았습니다. 같은 학기에 두 전담이 맡은 반이 있습니다: ${dupLabel(dups).slice(0,2).join(' / ')}`, true); return; }
     await setDoc(sref('teachers'), { list }); onSaved(t.id, list); };
-  const liveDups = normalizeTeachers(isNew ? [...teachers, { ...t, name: t.name?.trim() || '(새 전담)' }] : teachers.map(x=>x.id===teacherId ? t : x)).dups;
+  const liveDups = normalizeTeachers(isNew ? [...teachers, { ...t, name: t.name?.trim() || '(새 전담)' }] : teachers.map(x=>x.id===teacherId ? t : x));
   return <Modal title={isNew ? '새 전담 등록' : '내 담당 과목·학급 설정'} onClose={onClose} wide>
-    <p className="hint" style={{marginTop:0}}>{isNew ? '이름을 넣고 ' : ''}과목을 고르고 학년 버튼(전체) 또는 반 버튼(반별)으로 담당 학급을 선택하세요. 저장하면 담임이 올린 연간시간표에서 그 수업이 자동으로 잡힙니다.{isNew ? ' 담당 과목은 나중에 [내 전담 설정]에서 더 넣거나 고칠 수 있습니다.' : ''}</p>
+    <p className="hint" style={{marginTop:0}}>{isNew ? '이름을 넣고 ' : ''}과목을 고른 뒤 담당 학년을 누르세요. 학년마다 반, 담당 학기, 시수를 따로 정할 수 있습니다. 저장하면 담임이 올린 연간시간표에서 그 수업이 자동으로 잡힙니다.{isNew ? ' 담당 과목은 나중에 [내 전담 설정]에서 더 넣거나 고칠 수 있습니다.' : ''}</p>
     <TeacherEditor t={t} classList={classList} rooms={rooms} onChange={setT} />
-    <DupNote dups={liveDups} />{liveDups.length>0 && <p className="hint">다른 선생님의 담당 설정은 그 선생님이나 관리자가 고칠 수 있습니다.</p>}
+    <DupNote {...liveDups} />{liveDups.dups.length>0 && <p className="hint">다른 선생님의 담당 설정은 그 선생님이나 관리자가 고칠 수 있습니다.</p>}
     <div className="row"><button className="btn" onClick={onClose}>취소</button><button className="btn primary" onClick={save}>저장</button></div>
   </Modal>;
 }
@@ -2790,7 +2812,7 @@ function Settings({ onTeachersSaved, year, teachers, roles, isAdmin, classList, 
     const { list, dups } = normalizeTeachers(ts);
     if (dups.length) { toast(`저장하지 않았습니다. 같은 학기에 두 전담이 맡은 반이 있습니다: ${dupLabel(dups).slice(0,2).join(' / ')}`, true); return false; }
     await setDoc(sref('teachers'), { list }); setTs(list); toast('전담 교사를 저장했습니다.'); log('settings','전담 교사 저장'); onTeachersSaved && onTeachersSaved(list); };
-  const liveDups = st==='teachers' ? normalizeTeachers(ts.map((t,i)=>({ ...t, id: t.id || 'new'+i }))).dups : [];
+  const liveDups = st==='teachers' ? normalizeTeachers(ts.map((t,i)=>({ ...t, id: t.id || 'new'+i }))) : { dups: [] };
   const upd = (i, k, v) => setTs(a => a.map((t,j)=> j===i ? { ...t, [k]: v } : t));
   // 너펑이 읽은 설정을 화면 칸과 저장소에 함께 반영
   const setupOn = !!(ai?.enabled && (aiHasKey(ai) || ai?.proxyUrl));
@@ -2869,9 +2891,9 @@ function Settings({ onTeachersSaved, year, teachers, roles, isAdmin, classList, 
       <div style={{display:'flex',justifyContent:'space-between'}}><button className="btn" onClick={()=>setBell([...bellG,{name:'새 학년군',grades:[],periods:{...DEFAULT_BELL.groups[0].periods},lunch:[...DEFAULT_BELL.groups[0].lunch]}])}>+ 학년군 추가</button><button className="btn primary" onClick={saveYear}>저장</button></div>
     </div>}
     {st==='teachers' && <div className="card" style={{maxWidth:'none'}}><h3>전담 교사</h3>
-      <p className="hint" style={{marginTop:0}}>학급 수를 먼저 저장해야 학급 버튼이 나타납니다. 한 사람이 여러 과목을 맡으면 담당 항목을 줄로 추가합니다(예: 체육 전담이 1학년 통합 놀이체육도 맡는 경우). 창체는 "창"을 고르면 파일의 창·자·동·봉·진 칸을 모두 창체로 인식합니다. "일부 전담"은 담임과 나누는 과목으로 파일의 색칠 칸만 잡습니다. 시수(학급당)를 넣으면 시간표에서 개수를 대조합니다. 창체처럼 1년 합계로만 맞추는 과목은 시수 기준을 "연간"으로 두세요. 담당 항목 줄마다 그 과목 수업이 열리는 특별실을 고르세요(과학은 과학실, 창체는 컴퓨터실). 교실에서 하면 비워 둡니다. 같은 반 같은 과목을 1학기와 2학기에 다른 전담이 맡으면 두 사람 모두 그 반을 넣고 「담당 학기」를 1학기만, 2학기만으로 나누세요.</p>
+      <p className="hint" style={{marginTop:0}}>학급 수를 먼저 저장해야 학급 버튼이 나타납니다. 한 사람이 여러 과목을 맡으면 담당 과목을 추가합니다(예: 체육 전담이 1학년 통합 놀이체육도 맡는 경우). 창체는 "창"을 고르면 파일의 창·자·동·봉·진 칸을 모두 창체로 인식합니다. "일부 전담"은 담임과 나누는 과목으로 파일의 색칠 칸만 잡습니다. 시수(학급당)를 넣으면 시간표에서 개수를 대조합니다. 창체처럼 1년 합계로만 맞추는 과목은 시수 기준을 "연간"으로 두세요. 시수는 학년마다 따로 넣습니다. 담당 과목마다 그 과목 수업이 열리는 특별실을 고르세요(과학은 과학실, 창체는 컴퓨터실). 교실에서 하면 비워 둡니다. 같은 반 같은 과목을 1학기와 2학기에 다른 전담이 맡으면 두 사람 모두 그 학년을 고르고 「담당 학기」를 1학기만, 2학기만으로 나누세요.</p>
       {ts.map((t0,i)=><TeacherEditor key={i} t={t0} classList={classList} rooms={year.rooms||[]} onChange={nt=>setTs(a=>a.map((x,j)=>j===i?nt:x))} onDelete={()=>setTs(a=>a.filter((_,j)=>j!==i))} />)}
-      <DupNote dups={liveDups} />
+      <DupNote {...liveDups} />
       <div style={{display:'flex',justifyContent:'space-between',marginTop:12}}>
         <button className="btn" onClick={()=>setTs(a=>[...a,{ name:'', subjects:[{subject:'',coverage:'full',classes:[],semHours1:'',semHours2:''}], color:['#fff3b0','#bfe6ff','#d5f5d0','#ffd6e0','#e8dcff','#ffe0b8'][a.length%6], type:'normal' }])}>+ 전담 추가</button>
         <button className="btn primary" onClick={saveTeachers}>전담 교사 저장</button>
@@ -3653,7 +3675,7 @@ function UploadModal({ parsed, failed, fileCount, teachers, existing, lessons, c
       {modeOf(id)!=='keep' && <>
       {!report.length && !needPattern.length && <p className="warn">이 학급을 담당하는 전담 교사가 설정에 없습니다. 담임 과목만 저장됩니다.</p>}
       {report.filter(r=>r.dup).map((r,i)=><div key={'d'+i} className="warn">{r.dup}</div>)}
-      {report.filter(r=>!r.dup).map(r => <div key={r.pid} className="chk"><i className="legend" style={{width:16,height:16,background:r.teacher.color,border:'1px solid var(--line)',display:'inline-block'}}/> {r.subject} {r.teacher.name}: <b>{r.count}</b>시간{r.expected!=null && <span className={r.count===r.expected?'okc':'warn'}> ({r.coverage==='full'?'파일 시수':'설정 시수'} {r.expected}{r.count===r.expected?' 일치':' — 확인 필요'})</span>}{r.coverage==='partial' && <span className="hint"> · 색칠 칸 기준</span>}{r.warn && <div className="warn" style={{marginLeft:24}}>{r.warn}</div>}</div>)}
+      {report.filter(r=>!r.dup).map(r => <div key={r.pid} className="chk"><i className="legend" style={{width:16,height:16,background:r.teacher.color,border:'1px solid var(--line)',display:'inline-block'}}/> {r.subject} {r.teacher.name}: <b>{r.count}</b>시간{r.expected!=null && <span className={r.count===r.expected?'okc':'warn'}> ({r.own ? '설정 시수' : '파일 시수'} {r.expected}{r.count===r.expected?' 일치':' — 확인 필요'})</span>}{r.coverage==='partial' && <span className="hint"> · 색칠 칸 기준</span>}{r.warn && <div className="warn" style={{marginLeft:24}}>{r.warn}</div>}</div>)}
       {needPattern.map(np => <div key={np.pid} style={{marginTop:8}}>
         <div className="warn">{np.subject} {np.teacher.name}: {np.shared ? '다른 전담과 나누어 맡는 과목입니다. 이 전담이 들어가는 시간만 골라 주세요.' : '일부 전담 과목인데 색칠된 칸이 없습니다. 전담이 들어가는 시간을 골라 주세요.'}</div>
         <div className="picker" style={{margin:'8px 0'}}>{np.patterns.sort((a,b)=>a.pk.localeCompare(b.pk)).map(({pk,n})=>{ const [d,pp]=pk.split('-'); const on=(choices[id]?.[np.pid]||[]).includes(pk); return <label key={pk} className={on?'on':''} onClick={()=>togglePat(id,np.pid,pk)}>{DAYS[d]} {pp}교시<br/><small>{n}회</small></label>; })}</div>
