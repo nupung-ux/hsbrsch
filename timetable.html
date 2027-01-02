@@ -494,7 +494,7 @@ if (SANDBOX) document.body.classList.add('sandbox');
 // 설정 › 학년도 · 학급에서 정한 학교 이름이 있으면 config.js보다 우선한다
 const applySchoolName = y => { SCHOOL = (y?.schoolName || '').trim() || CFG_SCHOOL.name; CFG.schoolFullName = (y?.schoolFullName || '').trim() || CFG_SCHOOL.full || (y?.schoolName ? SCHOOL : '');
   document.title = (SANDBOX ? '[연습용] ' : '') + (ARCH ? `[${ARCH}학년도 보관] ` : '') + `${SCHOOL} 통합 시간표`; };
-const VERSION = 'v16.33';
+const VERSION = 'v16.34';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -1458,11 +1458,11 @@ function App() {
           <optgroup label="전담">{teachers.map(t=><option key={t.id} value={`전담:${t.id}`}>{t.name}</option>)}</optgroup>
           <option value="업무담당자:x">교무실무사</option>
         </select></label>}
-      <span className="who" title={roleSource==='device' ? '이 컴퓨터에 저장된 역할입니다. 다른 컴퓨터에서는 다시 정하거나 학교 계정으로 로그인하세요.' : roleSource==='account' ? '학교 계정에 연결된 역할입니다.' : ''}>{tryRole ? `체험 중: ${tryRole.name}` : realRole ? `${roleSource==='device'?'이 컴퓨터: ':''}${realRole.name||email||''} · ${realRole.type}${realRole.classId?' '+classLabel(realRole.classId):''}${realRole.type==='관리자'&&realRole.prev?` (${realRole.prev.type}${realRole.prev.classId?' '+classLabel(realRole.prev.classId):''})`:''}` : email ? `${email} · 역할 미지정` : '역할 없음 (보기만 가능)'}{adminOn && ' · 관리자'}</span>
+      <span className="who" title={roleSource==='device' ? (year?.accountLogin ? '이 컴퓨터에 저장된 역할입니다. 다른 컴퓨터에서는 다시 정하거나 학교 계정으로 로그인하세요.' : '이 컴퓨터에 저장된 역할입니다. 다른 컴퓨터에서는 그 컴퓨터에서 다시 정하면 됩니다.') : roleSource==='account' ? '학교 계정에 연결된 역할입니다.' : ''}>{tryRole ? `체험 중: ${tryRole.name}` : realRole ? `${roleSource==='device'?'이 컴퓨터: ':''}${realRole.name||email||''} · ${realRole.type}${realRole.classId?' '+classLabel(realRole.classId):''}${realRole.type==='관리자'&&realRole.prev?` (${realRole.prev.type}${realRole.prev.classId?' '+classLabel(realRole.prev.classId):''})`:''}` : email ? `${email} · 역할 미지정` : '역할 없음 (보기만 가능)'}{adminOn && ' · 관리자'}</span>
       {!accountRole && (deviceRole
-        ? <button className="btn" onClick={()=>setModal({type:'confirm', title:'이 컴퓨터의 역할', body:<p>지금 이 컴퓨터는 <b>{deviceRole.name} · {deviceRole.type}{deviceRole.classId?' '+classLabel(deviceRole.classId):''}</b>으로 저장되어 있습니다.<br/><span className="hint">교실 컴퓨터처럼 한 사람이 쓰는 컴퓨터에만 저장해 두세요. 학교 계정으로 로그인하면 그 계정의 역할이 우선합니다.</span></p>, actions:[{label:'닫기',on:()=>setModal(null)},{label:'역할 지우기',on:()=>{ setDeviceRole(null); setModal(null); toast('이 컴퓨터의 역할을 지웠습니다.'); }},{label:'다시 정하기',primary:true,on:()=>setModal({type:'role', email:'__device', name:deviceRole.name, initial:deviceRole})}] })}>이 컴퓨터 역할</button>
+        ? <button className="btn" onClick={()=>setModal({type:'confirm', title:'이 컴퓨터의 역할', body:<p>지금 이 컴퓨터는 <b>{deviceRole.name} · {deviceRole.type}{deviceRole.classId?' '+classLabel(deviceRole.classId):''}</b>으로 저장되어 있습니다.<br/><span className="hint">교실 컴퓨터처럼 한 사람이 쓰는 컴퓨터에만 저장해 두세요.{year?.accountLogin ? ' 학교 계정으로 로그인하면 그 계정의 역할이 우선합니다.' : ''}</span></p>, actions:[{label:'닫기',on:()=>setModal(null)},{label:'역할 지우기',on:()=>{ setDeviceRole(null); setModal(null); toast('이 컴퓨터의 역할을 지웠습니다.'); }},{label:'다시 정하기',primary:true,on:()=>setModal({type:'role', email:'__device', name:deviceRole.name, initial:deviceRole})}] })}>이 컴퓨터 역할</button>
         : <button className="btn primary" onClick={()=>setModal({type:'role', email:'__device', name:''})}>이 컴퓨터 역할 정하기</button>)}
-      {email ? <button className="btn" onClick={()=>signOut(auth)} title="로그아웃해도 이 컴퓨터에 저장한 역할은 남습니다">로그아웃</button> : <button className="btn" onClick={googleLogin} title="선택 사항 — 어느 컴퓨터에서든 내 역할로 쓰려면 학교 계정을 연결하세요">학교 계정 로그인</button>}
+      {email ? <button className="btn" onClick={()=>signOut(auth)} title="로그아웃해도 이 컴퓨터에 저장한 역할은 남습니다">로그아웃</button> : year?.accountLogin && <button className="btn" onClick={googleLogin} title="선택 사항 — 어느 컴퓨터에서든 내 역할로 쓰려면 학교 계정을 연결하세요">학교 계정 로그인</button>}
       {email && !accountRole && <button className="btn" onClick={()=>setModal({type:'role', email, name:deviceRole?.name||user.displayName, initial:deviceRole||undefined})}>이 계정에 역할 연결</button>}
       <button className="gear" onClick={openSettings} title="설정 (관리자 암호가 필요합니다)" aria-label="설정">⚙️</button>
       </div>
@@ -1498,7 +1498,7 @@ function App() {
     {modal?.type==='sepauth' && <SepAuthModal sepHash={sepHash} onOk={sepUnlock} onClose={()=>setModal(null)} onAdmin={()=>setModal({type:'admin'})} />}
     {modal?.type==='subauth' && <SepAuthModal kind="sub" sepHash={subHash} onOk={subUnlock} onClose={()=>setModal(null)} onAdmin={()=>setModal({type:'admin'})} />}
     {modal?.type==='uploadHelp' && <UploadHelp onClose={()=>setModal(null)} onPick={modal.pick} />}
-    {modal?.type==='role' && <RoleModal email={modal.email} name={modal.name} initial={modal.initial} classList={classList} teachers={teachers} onSave={saveRole} onClose={()=>setModal(null)} />}
+    {modal?.type==='role' && <RoleModal accountLogin={!!year?.accountLogin} email={modal.email} name={modal.name} initial={modal.initial} classList={classList} teachers={teachers} onSave={saveRole} onClose={()=>setModal(null)} />}
     {modal?.type==='upload' && <UploadModal parsed={modal.parsed} failed={modal.failed} fileCount={modal.fileCount} teachers={teachers} existing={ctt} lessons={lessons} canEditClass={canEditClass} onSave={saveUpload} onClose={()=>setModal(null)} />}
     {toastEl}
   </>;
@@ -2941,6 +2941,9 @@ function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBla
           <td>위 항목 전부 + 역할(담임, 전담, 관리자 지정)</td><td>학급 수, 전담 교사, 특별실, 시정표 (학년도는 1년 올라감)</td><td className="hint">2월 말 학년도를 마감하고 새 학년도를 준비할 때</td></tr>
       </tbody></table>
     </div>}
+    {st==='roles' && <div className="card"><h3>학교 계정 로그인</h3>
+      <label style={{display:'inline-flex',gap:6,alignItems:'center'}}><input type="checkbox" style={{width:'auto',flex:'none'}} checked={!!y.accountLogin} onChange={e=>setY({...y, accountLogin:e.target.checked})}/> 사용 (화면 위에 「학교 계정 로그인」 단추 보이기)</label>
+      <p className="hint" style={{margin:'6px 0 0'}}>끄면 단추만 숨기고, 연결해 둔 계정과 역할은 그대로 남습니다. 체크한 뒤 위쪽 저장을 눌러 주세요.</p></div>}
     {st==='roles' && <div className="card"><h3>역할 (로그인한 교사)</h3>
       <p className="hint" style={{marginTop:0}}>관리자 권한은 여기서만 줄 수 있습니다. 관리자로 지정된 계정은 로그인만 하면 모든 학급·전담 시간표 편집과 설정이 가능합니다(암호 불필요).</p>
       {Object.keys(roles).length===0 ? <p className="hint">아직 로그인한 교사가 없습니다. 각자 학교 계정으로 로그인하면 역할을 고르게 되고 여기에 나타납니다.</p>
@@ -3571,14 +3574,14 @@ function AdminModal({ adminHash, onOk, onClose }) {
     <div className="row"><button className="btn" onClick={onClose}>취소</button><button className="btn primary" onClick={()=>onOk(pw)}>확인</button></div>
   </Modal>;
 }
-function RoleModal({ email, name, initial, classList, teachers, onSave, onClose }) {
+function RoleModal({ accountLogin, email, name, initial, classList, teachers, onSave, onClose }) {
   const it = initial || {};
   const [type, setType] = useState(it.type==='교무실무사' ? '업무담당자' : (it.type && it.type!=='관리자' ? it.type : '담임')); const [classId, setClassId] = useState(it.classId || classList[0]||''); const [teacherId, setTeacherId] = useState(it.teacherId || teachers[0]?.id||'__new'); const [grade, setGrade] = useState('1'); const [nm, setNm] = useState(name||'');
   const [duties, setDuties] = useState({ sub: !!it.duties?.sub, sep: !!it.duties?.sep });
   const isMgr = type==='업무담당자';
   const device = email === '__device';
   return <Modal title={device ? '이 컴퓨터의 역할 정하기' : '어떤 역할로 사용하시나요?'} onClose={onClose}>
-    <p className="hint" style={{marginTop:0}}>{device ? '로그인 없이 이 컴퓨터(브라우저)에만 저장됩니다. 교실 컴퓨터처럼 주로 한 분이 쓰는 컴퓨터에 알맞습니다. 다른 컴퓨터에서도 내 역할로 쓰려면 학교 계정으로 로그인한 뒤 역할을 연결하세요.' : email}</p>
+    <p className="hint" style={{marginTop:0}}>{device ? '로그인 없이 이 컴퓨터(브라우저)에만 저장됩니다. 교실 컴퓨터처럼 주로 한 분이 쓰는 컴퓨터에 알맞습니다.'+(accountLogin ? ' 다른 컴퓨터에서도 내 역할로 쓰려면 학교 계정으로 로그인한 뒤 역할을 연결하세요.' : '') : email}</p>
     <table className="form"><tbody>
       <tr><th style={{width:110}}>{device ? '표시 이름' : '이름'}</th><td><input value={nm} onChange={e=>setNm(e.target.value)} placeholder={device ? '예: 4-1 교실, 김샘, 과학실 컴퓨터' : '이름'}/>{device && <div className="hint">수정 기록과 메모에 남는 표시용 이름입니다. 본인 이름이 아니어도 되고, 닉네임이나 "4-1 교실"처럼 컴퓨터 이름을 써도 됩니다.</div>}</td></tr>
       <tr><th>역할</th><td><select value={type} onChange={e=>setType(e.target.value)}><option>담임</option><option>전담</option><option value="업무담당자">교무실무사 (보결 배정)</option></select>{type==='업무담당자' && <div className="hint">보결 탭에서 보결을 배정할 수 있습니다. 개별학생 교육지원 탭은 역할과 상관없이 별도 비밀번호로 들어갑니다.</div>}</td></tr>
