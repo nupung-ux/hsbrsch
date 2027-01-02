@@ -447,7 +447,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { createRoot } from 'react-dom/client';
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
-import { getFirestore, collection, onSnapshot, doc, setDoc, getDoc, getDocs, addDoc, deleteDoc, query } from 'firebase/firestore';
+import { getFirestore, collection, onSnapshot, doc, setDoc, getDoc, getDocs, addDoc, deleteDoc, query, writeBatch } from 'firebase/firestore';
 
 // ---------- 학교별 설정은 같은 폴더의 config.js 에서 읽습니다 ----------
 const CFG = window.SCHOOL_CONFIG || {};
@@ -483,7 +483,7 @@ if (SANDBOX) document.body.classList.add('sandbox');
 // 설정 › 학년도 · 학급에서 정한 학교 이름이 있으면 config.js보다 우선한다
 const applySchoolName = y => { SCHOOL = (y?.schoolName || '').trim() || CFG_SCHOOL.name; CFG.schoolFullName = (y?.schoolFullName || '').trim() || CFG_SCHOOL.full || (y?.schoolName ? SCHOOL : '');
   document.title = (SANDBOX ? '[연습용] ' : '') + (ARCH ? `[${ARCH}학년도 보관] ` : '') + `${SCHOOL} 통합 시간표`; };
-const VERSION = 'v16.25';
+const VERSION = 'v16.26';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -1018,9 +1018,57 @@ function App() {
     log('move', detail);
   };
   const undo = async () => { const u = undoRef.current.pop(); if (!u) return; setUndoN(undoRef.current.length);
-    if (u.kind==='cells') { const T = ctt[u.docId]; if (T) await setDoc(dref('class_timetables', u.docId), { ...T, cells: u.prev }); }
+    if (u.kind==='multi') { // 교환: 여러 반의 전담 수업과 담임 과목(외부강의)을 한 번에 되돌린다
+      if (u.lecture) await saveLecture(u.lecture);
+      const b = writeBatch(db); for (const it of u.items) { const cur = (it.col==='lessons' ? lessons : ctt)[it.id]; if (cur) b.set(dref(it.col, it.id), { ...cur, [it.col==='lessons' ? 'slots' : 'cells']: it.prev, updatedAt: nowIso(), updatedBy: editorName() }); } await b.commit(); }
+    else if (u.kind==='cells') { const T = ctt[u.docId]; if (T) await setDoc(dref('class_timetables', u.docId), { ...T, cells: u.prev }); }
     else await setDoc(dref('lessons', u.docId), { ...(lessons[u.docId]||{}), slots: u.prev, updatedAt: nowIso(), updatedBy: editorName() });
     toast('되돌렸습니다.'); };
+  // ----- 시간 교환: 놓는 자리에 이미 있는 것과 자리를 서로 바꿔 겹치지 않게 한다 -----
+  // 한 반의 두 칸(a, b)에 있는 전담 수업과 담임 과목을 통째로 맞바꾼다. 그때 전담이 새 시간에 다른 반 수업이 있으면 그 반도 같은 두 칸을 맞바꾼다 (겹침이 없어질 때까지 이어서).
+  const whenOf = k => `${shortDate(parseKey(k).date)} ${parseKey(k).p}교시`;
+  const teacherNameOf = id => teachers.find(t=>t.id===id)?.name || '';
+  const lectureOf = (c, k) => Object.values(lectures).find(o => (o.slots||[]).some(sl=>sl.classId===c && slotKey(sl.date,sl.p)===k));
+  const lectureRun = (lec, c, k) => { const { date, p } = parseKey(k); const ps = lec.slots.filter(sl=>sl.classId===c && sl.date===date).map(sl=>sl.p); const g = [p]; for (let q=p-1; ps.includes(q); q--) g.unshift(q); for (let q=p+1; ps.includes(q); q++) g.push(q); return g; };
+  const planSwap = (start, sem, a, b, opt = {}) => { // opt.lecGone: start 반에서 a를 떠나는 외부강의 id, opt.evGone: a의 행사 표시도 b로 옮김
+    const at = (c, k) => lessons[`${c}_${sem}`]?.slots?.[k]; const other = k => k===a ? b : a;
+    const all = Object.keys(lessons).filter(i=>i.endsWith('_'+sem)).map(i=>i.slice(0, -2)); const set = [start];
+    for (let i=0; i<set.length; i++) for (const k of [a, b]) { const l = at(set[i], k); if (!l?.teacherId) continue; const to = other(k);
+      if (set.some(c => at(c, to)?.teacherId===l.teacherId)) continue; // 그 시간의 수업이 이미 자리를 비워 주기로 됨
+      const y = all.find(c => !set.includes(c) && at(c, to)?.teacherId===l.teacherId); if (y) set.push(y); }
+    const moves = [], texts = [], warns = [], blocks = [];
+    for (const c of set) for (const k of [a, b]) { const to = other(k); const cell = ctt[`${c}_${sem}`]?.cells?.[k]; const dest = ctt[`${c}_${sem}`]?.cells?.[to];
+      if (!cell) { blocks.push(`${classLabel(c)} ${whenOf(k)}는 시간표에 없는 칸입니다.`); continue; }
+      if (cell.k==='h') { blocks.push(`${classLabel(c)} ${whenOf(k)}는 휴업일·학교행사(${cell.t}) 칸입니다.`); continue; }
+      const l = at(c, k); const lk = lectureOf(c, k);
+      if (!l) { if (cell.t && (!lk || (c===start && lk.id===opt.lecGone))) { if (!(c===start && k===a && (opt.lecGone || opt.evGone))) { const cover = lectureOf(c, to); if (cover && !(c===start && cover.id===opt.lecGone)) warns.push(`${classLabel(c)} ${whenOf(k)}의 담임 과목 ${cell.t}은(는) 바꿀 자리에 ${cover.kind} "${lecName(cover)}"이 있어 시간표에서 빠집니다. 시수를 확인해 주세요.`); else texts.push({ c, t: cell.t, from: k, to }); } } continue; }
+      moves.push({ c, l, from: k, to });
+      const lt = lectureOf(c, to); if (lt && !(c===start && lt.id===opt.lecGone)) blocks.push(`${classLabel(c)} ${whenOf(to)}에 ${lt.kind} "${lecName(lt)}"이 있어 ${l.t} 수업을 놓을 수 없습니다.`);
+      if (dest?.k==='e' && !(c===start && to===a && opt.evGone)) warns.push(`${classLabel(c)} ${whenOf(to)}는 행사(${dest.ev||dest.t})로 잡힌 시간입니다.`);
+      const memo = teacherNotes[`${l.teacherId}_${sem}`]?.cells?.[to]; if (memo) warns.push(`${teacherNameOf(l.teacherId)} 선생님이 ${whenOf(to)}에 "${memo}"라고 적어 두었습니다.`);
+      const left = all.filter(c2 => !set.includes(c2) && at(c2, to)?.teacherId===l.teacherId); if (left.length) warns.push(`${teacherNameOf(l.teacherId)} 선생님은 ${whenOf(to)}에 ${left.map(classLabel).join(', ')} 수업이 이미 겹쳐 있었습니다. 이 겹침은 그대로 남습니다.`); }
+    return { set, a, b, moves, texts, warns, blocks };
+  };
+  const applySwap = async (sem, plans, detail, { lecture, mutate } = {}) => {
+    const L = {}, C = {}; const ids = [...new Set(plans.flatMap(p=>p.set))].map(c=>`${c}_${sem}`);
+    for (const id of ids) { if (lessons[id]) L[id] = { ...(lessons[id].slots||{}) }; if (ctt[id]) C[id] = { ...ctt[id].cells }; }
+    for (const { set, a, b } of plans) for (const c of set) { const id = `${c}_${sem}`; const sl = L[id], ce = C[id];
+      if (sl) { const x = sl[a], y = sl[b]; delete sl[a]; delete sl[b]; if (x) sl[b] = { ...x, from:'move', orig: x.orig || a }; if (y) sl[a] = { ...y, from:'move', orig: y.orig || b }; }
+      if (ce?.[a] && ce?.[b] && (ce[a].t||'')!==(ce[b].t||'')) { const ta = ce[a].t||'', tb = ce[b].t||''; ce[a] = { ...ce[a], t: tb, app:true }; ce[b] = { ...ce[b], t: ta, app:true }; } }
+    if (mutate) mutate(C);
+    const items = []; const bt = writeBatch(db); const stamp = { updatedAt: nowIso(), updatedBy: editorName() };
+    for (const id of ids) {
+      if (L[id] && JSON.stringify(L[id])!==JSON.stringify(lessons[id].slots||{})) { items.push({ col:'lessons', id, prev: lessons[id].slots||{} }); bt.set(dref('lessons', id), { ...lessons[id], slots: L[id], ...stamp }); }
+      if (C[id] && JSON.stringify(C[id])!==JSON.stringify(ctt[id].cells)) { items.push({ col:'class_timetables', id, prev: ctt[id].cells }); bt.set(dref('class_timetables', id), { ...ctt[id], cells: C[id], ...stamp }); } }
+    if (items.length) await bt.commit();
+    undoRef.current.push({ kind:'multi', items, lecture }); setUndoN(undoRef.current.length); log('move', detail);
+  };
+  const swapLine = m => `${classLabel(m.c)} ${m.l ? `${m.l.t}${teacherNameOf(m.l.teacherId) ? ` (${teacherNameOf(m.l.teacherId)})` : ''}` : `담임 과목 ${m.t}`}`;
+  // 확인 창에 보일 내용: 함께 자리를 바꾸는 것, 다른 반이 바뀌면 알림, 주의할 점
+  const swapBody = (plans, start, skip) => { const rest = plans.flatMap(p=>[...p.moves, ...p.texts.filter(x=>x.c===start)]).filter(m=>!(skip && m.l && m.c===skip.c && m.from===skip.from)); const others = [...new Set(plans.flatMap(p=>p.set))].filter(c=>c!==start); const blocks = plans.flatMap(p=>p.blocks), warns = [...new Set(plans.flatMap(p=>p.warns))];
+    return <>{rest.length>0 && !blocks.length && <div style={{margin:'0 0 10px',padding:'8px 12px',background:'#f1f5fb',borderRadius:8}}><div className="hint" style={{margin:'0 0 4px'}}>그 시간에 있던 것과 자리를 바꿉니다</div>{rest.map((m,i)=><div key={i}><b>{swapLine(m)}</b> {whenOf(m.from)} → <b>{whenOf(m.to)}</b></div>)}</div>}
+      {[...blocks, ...warns].map((r,i)=><div key={i} className="warn">· {r}</div>)}
+      {others.length>0 && !blocks.length && <p className="hint" style={{marginTop:8}}>{others.map(classLabel).join(', ')} 시간표도 함께 바뀝니다. 되돌리기를 누르면 한 번에 돌아옵니다.</p>}</>; };
   // 행사 칸(파란 밑줄) 표시·해제·이동 — 담임시간표의 칸 정보(cells)를 수정
   const editCells = async (classId, sem, mutate, detail) => { const id = `${classId}_${sem}`; const T = ctt[id]; if (!T) return; const cells = { ...T.cells }; mutate(cells); undoRef.current.push({ kind:'cells', docId:id, prev:T.cells }); setUndoN(undoRef.current.length); await setDoc(dref('class_timetables', id), { ...T, cells, updatedAt: nowIso(), updatedBy: editorName() }); log('event', detail); };
   const markEvent = (classId, sem, key, text) => editCells(classId, sem, cells => { cells[key] = { ...(cells[key]||{ t:'' }), k:'e', ev: text||'', app:true }; }, `${classLabel(classId)} ${shortDate(parseKey(key).date)} ${parseKey(key).p}교시 행사 표시 "${text||''}"`);
@@ -1032,8 +1080,8 @@ function App() {
     if (fromKey===toKey) return; const id = `${classId}_${sem}`; const T = ctt[id]; const from = T?.cells?.[fromKey]; const to = T?.cells?.[toKey]; if (!from || !from.t) return;
     if (!to) { toast('시간표에 없는 칸입니다.', true); return; }
     if (to.k==='h') { toast(`휴업일(${to.t}) 칸에는 놓을 수 없습니다.`, true); return; }
-    if (lessons[id]?.slots?.[toKey]) { toast('전담 수업이 있는 칸에는 담임 과목을 놓을 수 없습니다.', true); return; }
-    if (Object.values(lectures).some(o => (o.slots||[]).some(sl=>sl.classId===classId && slotKey(sl.date,sl.p)===toKey))) { toast('외부강의나 비교과가 있는 칸에는 담임 과목을 놓을 수 없습니다.', true); return; }
+    if (lectureOf(classId, toKey)) { if (lectureRun(lectureOf(classId, toKey), classId, toKey).length>1) toast('이어진 시간의 외부강의가 있는 칸입니다. 외부강의 칸을 끌어서 옮겨 주세요.', true); else requestMoveLecture(classId, sem, toKey, fromKey); return; }
+    if (lessons[id]?.slots?.[toKey]) { requestMove(classId, sem, toKey, fromKey); return; } // 전담 수업과 자리 바꾸기
     const a = from.t, b = to.t || ''; const w = k => `${shortDate(parseKey(k).date)} ${parseKey(k).p}교시`;
     await editCells(classId, sem, cells => { cells[fromKey] = { ...cells[fromKey], t: b, app:true }; cells[toKey] = { ...cells[toKey], t: a, app:true }; }, `${classLabel(classId)} 담임 과목 ${a}(${w(fromKey)}) ${b ? '↔ '+b : '→'} (${w(toKey)})`);
     toast(b ? `${a}와 ${b}를 맞바꿨습니다.` : `${a}를 옮겼습니다.`); };
@@ -1047,6 +1095,9 @@ function App() {
     const dayPs = lec.slots.filter(sl=>sl.classId===classId && sl.date===fd).map(sl=>sl.p).sort((a,b)=>a-b);
     let group = [fp]; for (let q=fp-1; dayPs.includes(q); q--) group.unshift(q); for (let q=fp+1; dayPs.includes(q); q++) group.push(q);
     const delta = tp - group[0]; const newPs = group.map(q=>q+delta);
+    // 새로 들어가는 교시와 비워지는 교시를 짝지어, 그 자리에 있던 전담 수업이나 담임 과목을 비워지는 교시로 보낸다
+    const came = newPs.map(q=>slotKey(td,q)).filter(k=>!(td===fd && group.includes(parseKey(k).p))); const left = group.map(q=>slotKey(fd,q)).filter(k=>!(td===fd && newPs.includes(parseKey(k).p)));
+    const mineAt = k => lessons[`${classId}_${sem}`]?.slots?.[k]; const plans = left.map((k,i)=>mineAt(k) ? null : planSwap(classId, sem, k, came[i], { lecGone: lec.id })).filter(Boolean);
     const T = ctt[`${classId}_${sem}`]; const reasons = []; let hard = false;
     if (newPs.some(q=>q<1||q>6)) { reasons.push(`${group.length}시간 연속 강의가 6교시를 넘습니다.`); hard = true; }
     for (const q of newPs) { const k = slotKey(td, q); const cell = T?.cells?.[k];
@@ -1055,29 +1106,34 @@ function App() {
       if (cell.k==='e') reasons.push(`${q}교시는 행사(${cell.ev||cell.t})로 잡힌 시간입니다.`);
       for (const o of Object.values(lectures)) if (o.id!==lec.id && (o.slots||[]).some(sl=>sl.classId===classId && slotKey(sl.date,sl.p)===k)) { reasons.push(`${q}교시에 ${o.kind} "${o.name}"이 이미 있습니다.`); hard = true; }
       if (lec.slots.some(sl=>sl.classId===classId && sl.date===td && sl.p===q && !(td===fd && group.includes(q)))) { reasons.push(`${q}교시에 이 강의가 이미 있습니다.`); hard = true; }
-      const les = lessons[`${classId}_${sem}`]?.slots?.[k]; if (les) { const tt = teachers.find(t=>t.id===les.teacherId); reasons.push(`${q}교시에 전담 ${les.t}${tt?' '+tt.name:''} 수업이 있습니다. 옮기면 겹침 표시가 되고 전담 시간을 조정해야 합니다.`); }
+      if (mineAt(k) && left.some((x,i)=>came[i]===k && mineAt(x))) { reasons.push(`${q}교시에도 전담 수업이 있고, 떠나는 칸에도 전담 수업이 겹쳐 있어 바꿀 수 없습니다.`); hard = true; }
+      const same = lec.slots.filter(sl=>sl.classId!==classId && sl.date===td && sl.p===q).map(sl=>classLabel(sl.classId)); if (same.length) reasons.push(`${q}교시에는 이 강의가 ${same.join(', ')}에도 있습니다. 강사 한 분이면 겹칩니다.`);
       if (lec.room) { const me = periodTime(bell, gradeOf(classId), q); for (const b of Object.values(bookings)) if (b.room===lec.room && b.date===td && b.lectureId!==lec.id && overlaps(me, b.s ? { s:b.s, e:b.e } : periodTime(bell, b.grade||gradeOf(b.classId)||'3', b.p))) reasons.push(`${q}교시 ${lec.room}에 ${b.text} 예약이 있습니다.`); } }
+    if (!hard && plans.some(p=>p.blocks.length)) hard = true; const swapping = plans.some(p=>p.moves.length || p.texts.length);
     const doMove = async () => {
       const slots = lec.slots.filter(sl=>!(sl.classId===classId && sl.date===fd && group.includes(sl.p))).concat(newPs.map(q=>({ classId, date: td, p: q })));
-      await saveLecture({ ...lec, slots }); setModal(null); toast('외부강의 시간을 옮겼습니다. 특별실과 일정표에도 반영됐습니다.');
+      await saveLecture({ ...lec, slots }); await applySwap(sem, plans, `${lecName(lec)} ${classLabel(classId)} 외부강의 이동에 맞춰 자리 바꿈`, { lecture: lec }); setModal(null); toast(swapping ? '서로 바꿨습니다. 특별실과 일정표에도 반영됐습니다.' : '외부강의 시간을 옮겼습니다. 특별실과 일정표에도 반영됐습니다.');
       log('lecture', `${lecName(lec)} ${classLabel(classId)} ${shortDate(fd)} ${periodsText(group)} → ${shortDate(td)} ${periodsText(newPs)}`);
     };
-    setModal({ type:'confirm', title: hard ? '옮길 수 없습니다' : '외부강의 시간을 옮길까요?', body:<div>
+    setModal({ type:'confirm', title: hard ? '바꿀 수 없습니다' : swapping ? '외부강의와 시간을 서로 바꿀까요?' : '외부강의 시간을 옮길까요?', body:<div>
       <p style={{margin:'4px 0 10px'}}><b>{lecName(lec)}</b> ({lec.kind}{lec.instructor?` · ${lec.instructor}`:''}) · {classLabel(classId)}<br/>{fmtDate(fd)} {periodsText(group)} → <b>{fmtDate(td)} {periodsText(newPs)}</b></p>
       {group.length>1 && <p className="hint" style={{margin:'0 0 8px'}}>{group.length}시간 연속 강의라 함께 옮깁니다.</p>}
       {reasons.map((r,i)=><div key={i} className="warn">· {r}</div>)}
-      <p className="hint" style={{marginTop:8}}>이 반의 이 날만 바뀝니다. 다른 반이나 다른 주는 그대로입니다. 저장되면 특별실 예약과 일정표도 함께 바뀝니다.</p>
-    </div>, actions: hard ? [{label:'닫기',on:()=>setModal(null)}] : [{label:'취소',on:()=>setModal(null)},{label: reasons.length?'그래도 옮기기':'옮기기', primary:true, on:doMove}] });
+      {swapBody(plans, classId)}
+      <p className="hint" style={{marginTop:8}}>{plans.some(p=>p.set.length>1) ? '이 날의 강의만 바뀌고 다른 주는 그대로입니다.' : '이 반의 이 날만 바뀝니다. 다른 반이나 다른 주는 그대로입니다.'} 저장되면 특별실 예약과 일정표도 함께 바뀝니다.</p>
+    </div>, actions: hard ? [{label:'닫기',on:()=>setModal(null)}] : [{label:'취소',on:()=>setModal(null)},{label: (reasons.length || plans.some(p=>p.warns.length)) ? (swapping?'그래도 바꾸기':'그래도 옮기기') : swapping ? '서로 바꾸기' : '옮기기', primary:true, on:doMove}] });
   };
   const requestMoveEvent = (classId, sem, fromKey, toKey) => {
     if (fromKey===toKey) return; const T = ctt[`${classId}_${sem}`]; const from = T?.cells?.[fromKey]; const to = T?.cells?.[toKey]; if (!from || from.k!=='e') return;
     const reasons = []; let hard = false;
-    if (!to) { reasons.push('시간표에 없는 칸입니다.'); hard = true; } else if (to.k==='h') { reasons.push(`휴업일(${to.t}) 칸입니다.`); hard = true; } else if (to.k==='e') reasons.push(`이미 행사(${to.ev||to.t})로 잡힌 칸입니다. 두 행사가 겹칩니다.`);
-    if (lessons[`${classId}_${sem}`]?.slots?.[toKey]) { const l = lessons[`${classId}_${sem}`].slots[toKey]; reasons.push(`전담 ${l.t} 수업이 있는 시간입니다 (전담 수업이 우선 표시됩니다).`); }
+    if (!to) { reasons.push('시간표에 없는 칸입니다.'); hard = true; } else if (to.k==='h') { reasons.push(`휴업일(${to.t}) 칸입니다.`); hard = true; } 
+    const evSwap = !hard && to.k==='e'; const les = lessons[`${classId}_${sem}`]?.slots?.[toKey]; const plan = !hard && les && !evSwap && !lessons[`${classId}_${sem}`]?.slots?.[fromKey] ? planSwap(classId, sem, fromKey, toKey, { evGone:true }) : null; if (plan?.blocks.length) hard = true; // 전담 수업 자리로 옮기면 그 수업은 행사가 있던 자리로
     for (const o of Object.values(lectures)) if ((o.slots||[]).some(sl=>sl.classId===classId && slotKey(sl.date,sl.p)===toKey)) reasons.push(`${o.kind} "${o.name}"이 있는 시간입니다.`);
-    const doMove = async () => { await editCells(classId, sem, cells => { cells[fromKey] = { ...cells[fromKey], k:'n', app:true }; delete cells[fromKey].ev; cells[toKey] = { ...(cells[toKey]||{ t:'' }), k:'e', ev: from.ev||'', app:true }; }, `${classLabel(classId)} 행사(${from.ev||from.t}) ${shortDate(parseKey(fromKey).date)} ${parseKey(fromKey).p}교시 → ${shortDate(parseKey(toKey).date)} ${parseKey(toKey).p}교시`); setModal(null); toast('행사 시간을 옮겼습니다.'); };
-    setModal({ type:'confirm', title: hard ? '옮길 수 없습니다' : '행사 시간을 옮길까요?', body:<div><p style={{margin:'4px 0 10px'}}><b>행사{from.ev?` · ${from.ev}`:''}</b> ({from.t})<br/>{fmtDate(parseKey(fromKey).date)} {parseKey(fromKey).p}교시 → <b>{fmtDate(parseKey(toKey).date)} {parseKey(toKey).p}교시</b></p>{reasons.map((r,i)=><div key={i} className="warn">· {r}</div>)}<p className="hint" style={{marginTop:8}}>원래 칸은 담임 과목({from.t})으로 돌아갑니다.</p></div>,
-      actions: hard ? [{label:'닫기',on:()=>setModal(null)}] : [{label:'취소',on:()=>setModal(null)},{label: reasons.length?'그래도 옮기기':'옮기기', primary:true, on:doMove}] });
+    const mark = cells => { cells[fromKey] = { ...cells[fromKey], k: evSwap ? 'e' : 'n', app:true }; if (evSwap) cells[fromKey].ev = to.ev||''; else delete cells[fromKey].ev; cells[toKey] = { ...(cells[toKey]||{ t:'' }), k:'e', ev: from.ev||'', app:true }; };
+    const doMove = async () => { if (plan) { await applySwap(sem, [plan], `${classLabel(classId)} 행사(${from.ev||from.t}) ${whenOf(fromKey)} ↔ 전담 ${les.t} ${whenOf(toKey)}`, { mutate: C => mark(C[`${classId}_${sem}`]) }); setModal(null); toast('서로 바꿨습니다.'); return; }
+      await editCells(classId, sem, mark, `${classLabel(classId)} 행사(${from.ev||from.t}) ${shortDate(parseKey(fromKey).date)} ${parseKey(fromKey).p}교시 → ${shortDate(parseKey(toKey).date)} ${parseKey(toKey).p}교시`); setModal(null); toast(evSwap ? '두 행사를 서로 바꿨습니다.' : '행사 시간을 옮겼습니다.'); };
+    setModal({ type:'confirm', title: hard ? '바꿀 수 없습니다' : (plan||evSwap) ? '시간을 서로 바꿀까요?' : '행사 시간을 옮길까요?', body:<div><p style={{margin:'4px 0 10px'}}><b>행사{from.ev?` · ${from.ev}`:''}</b> ({from.t})<br/>{fmtDate(parseKey(fromKey).date)} {parseKey(fromKey).p}교시 → <b>{fmtDate(parseKey(toKey).date)} {parseKey(toKey).p}교시</b></p>{reasons.map((r,i)=><div key={i} className="warn">· {r}</div>)}{plan && swapBody([plan], classId)}{evSwap && <p style={{margin:'0 0 10px'}}><b>행사{to.ev?` · ${to.ev}`:''}</b> ({to.t}) {whenOf(toKey)} → <b>{whenOf(fromKey)}</b></p>}{!plan && !evSwap && !hard && <p className="hint" style={{marginTop:8}}>원래 칸은 담임 과목({from.t})으로 돌아갑니다.</p>}</div>,
+      actions: hard ? [{label:'닫기',on:()=>setModal(null)}] : [{label:'취소',on:()=>setModal(null)},{label: (reasons.length || plan?.warns.length) ? '그래도 옮기기' : (plan||evSwap) ? '서로 바꾸기' : '옮기기', primary:true, on:doMove}] });
   };
 
   // 전담 메모(칸·비고) / 담임 비고
@@ -1157,27 +1213,23 @@ function App() {
   };
   const requestMove = (classId, sem, fromKey, toKey) => {
     if (fromKey===toKey) return;
-    const docId = `${classId}_${sem}`; const slots = lessons[docId]?.slots || {}; const lesson = slots[fromKey]; if (!lesson) return;
-    const { reasons, hard } = checkDrop(classId, sem, lesson.teacherId, fromKey, toKey);
-    const target = slots[toKey];
-    const tName = teachers.find(t=>t.id===lesson.teacherId)?.name || '';
-    const doMove = async (swap) => {
-      const ns = { ...slots }; delete ns[fromKey];
-      if (swap && target) ns[fromKey] = target; else if (target) { /* 덮어쓰기 대신 이동 취소 */ }
-      ns[toKey] = { ...lesson, from:'move', orig: lesson.orig || fromKey };
-      await applyMove(docId, ns, `${classLabel(classId)} ${lesson.t}(${tName}) ${shortDate(parseKey(fromKey).date)} ${parseKey(fromKey).p}교시 → ${shortDate(parseKey(toKey).date)} ${parseKey(toKey).p}교시${swap?' (맞바꿈)':''}`);
-      setModal(null); toast('옮겼습니다.');
+    const lesson = lessons[`${classId}_${sem}`]?.slots?.[fromKey]; if (!lesson) return;
+    // 이 반의 외부강의 칸에 놓으면 외부강의와 자리 바꾸기 (한 시간짜리이고 고칠 수 있을 때)
+    const lt = lectureOf(classId, toKey); if (lt && !lectureOf(classId, fromKey) && lectureRun(lt, classId, toKey).length===1 && (canEditLecture(lt.grade) || canEditClass(classId))) { requestMoveLecture(classId, sem, toKey, fromKey); return; }
+    const plan = planSwap(classId, sem, fromKey, toKey); const hard = plan.blocks.length>0;
+    const tName = teacherNameOf(lesson.teacherId); const swapping = plan.moves.length>1 || plan.texts.some(x=>x.c===classId);
+    const doMove = async () => {
+      await applySwap(sem, [plan], `${classLabel(classId)} ${lesson.t}(${tName}) ${whenOf(fromKey)} → ${whenOf(toKey)}${plan.moves.length>1 ? ` (교환: ${plan.moves.filter(m=>!(m.c===classId && m.from===fromKey)).map(m=>`${classLabel(m.c)} ${m.l.t} → ${whenOf(m.to)}`).join(', ')})` : ''}`);
+      setModal(null); toast(swapping ? '서로 바꿨습니다.' : '옮겼습니다.');
     };
-    setModal({ type:'confirm', title: hard ? '옮길 수 없습니다' : '이 시간으로 옮길까요?', body: (
+    setModal({ type:'confirm', title: hard ? '바꿀 수 없습니다' : swapping ? '시간을 서로 바꿀까요?' : '이 시간으로 옮길까요?', body: (
       <div>
         <p style={{margin:'4px 0 10px'}}><b>{classLabel(classId)} {lesson.t}</b>{tName && ` (${tName})`}<br/>{fmtDate(parseKey(fromKey).date)} {parseKey(fromKey).p}교시 → <b>{fmtDate(parseKey(toKey).date)} {parseKey(toKey).p}교시</b></p>
-        {reasons.map((r,i)=><div key={i} className="warn">· {r}</div>)}
-        {!hard && reasons.length>0 && <p className="hint" style={{marginTop:8}}>그래도 옮기면 수정 기록이 남습니다.</p>}
+        {swapBody([plan], classId, { c: classId, from: fromKey })}
       </div>),
       actions: hard ? [{ label:'닫기', on:()=>setModal(null) }] : [
         { label:'취소', on:()=>setModal(null) },
-        ...(target && !hard ? [{ label:'맞바꾸기', on:()=>doMove(true) }] : []),
-        { label: reasons.length ? '그래도 옮기기' : '옮기기', primary:true, on:()=>doMove(false) },
+        { label: plan.warns.length ? (swapping ? '그래도 바꾸기' : '그래도 옮기기') : swapping ? '서로 바꾸기' : '옮기기', primary:true, on:doMove },
       ] });
   };
 
@@ -1879,7 +1931,7 @@ function ClassView({ hoursPlan, year, classList, teachers, ctt, lessons, lecture
           onDragStart={k=>{ dragRef.current=k; }} onDrop={k=>{ const from=dragRef.current; dragRef.current=null; if(!from || from===k) return;
             if (L[from] && lecAt[from]) { setModal({ type:'confirm', title:'어느 것을 옮길까요?', body:<p>{fmtDate(parseKey(from).date)} {parseKey(from).p}교시에는 <b>전담 {L[from].t}</b> 수업과 <b>{lecName(lecAt[from])}</b>가 겹쳐 있습니다.</p>, actions:[{label:'취소',on:()=>setModal(null)},{label:'외부강의 옮기기',on:()=>requestMoveLecture(cid, sem, from, k)},{label:'전담 수업 옮기기',primary:true,on:()=>requestMove(cid, sem, from, k)}] }); return; }
             if (L[from]) requestMove(cid, sem, from, k); else if (lecAt[from]) requestMoveLecture(cid, sem, from, k); else if (T?.cells?.[from]?.k==='e') requestMoveEvent(cid, sem, from, k); else if (T?.cells?.[from]?.t && swapCellSubject) swapCellSubject(cid, sem, from, k); }} />
-        <p className="hint">{T.source==='blank' ? '빈 시간표로 시작' : '올린 사람'} {T.uploadedBy} · {T.uploadedAt?.slice(0,16).replace('T',' ')}{edit && ' · 빈 칸이나 담임 과목 칸을 누르면 전담 수업, 행사, 담임 과목 넣기. 전담 칸 누르면 삭제, 행사 칸 누르면 수정. 전담, 행사, 외부강의 칸은 끌어서 놓으면 이동하고, 「담임 과목도 보기」를 켜면 담임 과목도 끌어서 옮길 수 있습니다.'} · <span className="tag">외</span> 외부강의 <span className="tag b">영·보·상</span> 영양·보건·상담</p>
+        <p className="hint">{T.source==='blank' ? '빈 시간표로 시작' : '올린 사람'} {T.uploadedBy} · {T.uploadedAt?.slice(0,16).replace('T',' ')}{edit && ' · 빈 칸이나 담임 과목 칸을 누르면 전담 수업, 행사, 담임 과목 넣기. 전담 칸 누르면 삭제, 행사 칸 누르면 수정. 전담, 행사, 외부강의 칸은 끌어서 놓으면 이동하고, 놓는 자리에 이미 수업이 있으면 서로 바뀝니다. 「담임 과목도 보기」를 켜면 담임 과목도 끌어서 옮길 수 있습니다.'} · <span className="tag">외</span> 외부강의 <span className="tag b">영·보·상</span> 영양·보건·상담</p>
         {lecRows.length>0 && <div className="card" style={{margin:'8px 0 0'}}><h3>{classLabel(cid)} 외부강의와 비교과 <span className="hint" style={{fontWeight:400}}>줄을 누르면 시간표에서 그 강의의 첫 주로 이동합니다</span></h3>
           <div className="tblwrap"><table className="ov" style={{width:'100%',color:'var(--ink,#1f2933)'}}><thead><tr><th style={{fontWeight:700}}>구분</th><th style={{fontWeight:700}}>강의명</th><th style={{fontWeight:700}}>과목</th><th style={{fontWeight:700}}>강사</th><th style={{fontWeight:700}}>장소</th><th style={{fontWeight:700}}>요일과 교시</th><th style={{fontWeight:700}}>기간</th><th style={{fontWeight:700}}>횟수</th></tr></thead>
             <tbody>{lecRows.map(r => <tr key={r.l.id} style={{cursor:'pointer'}} onClick={()=>goLecWeek(r.dates[0])}>
@@ -2165,7 +2217,7 @@ function TeacherView({ year, teachers, ctt, lessons, lectures, canEditTeacher, r
             if (arr.length===1) { requestMove(arr[0].classId, sem, from, k); return; }
             setModal({ type:'confirm', title:'어느 반을 옮길까요?', body:<p>{fmtDate(parseKey(from).date)} {parseKey(from).p}교시에 {arr.map(l=>classLabel(l.classId)).join(', ')} 수업이 겹쳐 있습니다. → {fmtDate(parseKey(k).date)} {parseKey(k).p}교시</p>,
               actions:[{label:'취소',on:()=>setModal(null)}, ...arr.map(l=>({ label: classLabel(l.classId)+' 옮기기', primary:true, on:()=>requestMove(l.classId, sem, from, k) }))] }); }} />
-        <p className="hint">빨간 테두리 = 같은 시간에 두 반. {edit && '빈 칸 누르면 추가, 수업 칸 누르면 삭제, 끌어서 놓으면 이동, 수업 칸 오른쪽 아래 점을 끌면(아래·옆) 같은 수업 채우기 — 모두 그 반 담임시간표에도 함께 반영됩니다.'}</p>
+        <p className="hint">빨간 테두리 = 같은 시간에 두 반. {edit && '빈 칸 누르면 추가, 수업 칸 누르면 삭제, 끌어서 놓으면 이동(이미 수업이 있으면 서로 바뀜), 수업 칸 오른쪽 아래 점을 끌면(아래·옆) 같은 수업 채우기 — 모두 그 반 담임시간표에도 함께 반영됩니다.'}</p>
         </div>
         <MemoPad id={`teacher_${tid}`} memo={memos?.[`teacher_${tid}`]} canEdit={edit} saveMemo={saveMemo} title={`${t?.name||''} 메모`} />
       </div></div>}
