@@ -494,7 +494,7 @@ if (SANDBOX) document.body.classList.add('sandbox');
 // 설정 › 학년도 · 학급에서 정한 학교 이름이 있으면 config.js보다 우선한다
 const applySchoolName = y => { SCHOOL = (y?.schoolName || '').trim() || CFG_SCHOOL.name; CFG.schoolFullName = (y?.schoolFullName || '').trim() || CFG_SCHOOL.full || (y?.schoolName ? SCHOOL : '');
   document.title = (SANDBOX ? '[연습용] ' : '') + (ARCH ? `[${ARCH}학년도 보관] ` : '') + `${SCHOOL} 통합 시간표`; };
-const VERSION = 'v16.34';
+const VERSION = 'v16.35';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -646,21 +646,26 @@ const normTeacher = t => ({ ...t, subjects: (t.subjects || (t.subject ? [{ subje
 function normalizeTeachers(ts) {
   const list = ts.filter(t=>t.name).map(t0 => { const t = normTeacher(t0); const { subject, coverage, classes, semHours, ...rest } = t;
     return { ...rest, id: t.id || ('t'+Math.random().toString(36).slice(2,8)), subjects: t.subjects.filter(x=>x.subject).map(({classesText,...x}) => ({ ...x, classes: classesText!=null ? classesText.split(/[,\s]+/).filter(Boolean) : (x.classes||[]) })) }; });
+  // 같은 반 같은 과목을 두 전담이 맡는 것은 담당 학기가 다르거나, 같은 학기라도 둘 다 「일부 전담」이면 된다
   const seen = {}; const dups = [];
-  for (const t of list) for (const x of t.subjects) for (const c of x.classes) { const k = `${x.subject}|${c}`; if (seen[k] && seen[k]!==t.name) dups.push(`${c} ${x.subject}: ${seen[k]}·${t.name}`); seen[k]=t.name; }
+  for (const t of list) { if (t.type==='coop') continue; for (const x of t.subjects) for (const c of x.classes) for (const sm of [1,2]) { if (!inSem(x, sm)) continue; const k = `${x.subject}|${c}|${sm}`; const o = (seen[k] ||= []).find(o => o.id!==t.id && (o.cov!=='partial' || x.coverage!=='partial')); if (o) { const d = { c, subject: x.subject, a: o.name, b: t.name }; if (!dups.some(z=>z.c===d.c && z.subject===d.subject && z.a===d.a && z.b===d.b)) dups.push(d); } seen[k].push({ id: t.id, name: t.name, cov: x.coverage||'full' }); } }
   return { list, dups };
 }
+// 담당 학기: sems 가 비어 있으면 1·2학기 모두, '1' 또는 '2'면 그 학기만
+const inSem = (sub, sem) => !sub.sems || String(sub.sems)===String(sem);
+const dupLabel = dups => { const g = {}; for (const d of dups) (g[`${d.subject}|${d.a}|${d.b}`] ||= []).push(classCode(d.c)); return Object.entries(g).map(([k, cs]) => { const [su, a, b] = k.split('|'); return `${cs.join(', ')} ${subjectName(su)}: ${a}, ${b}`; }); };
+function DupNote({ dups }) { if (!dups.length) return null; return <div style={{background:'#fdecec',borderRadius:8,padding:'10px 14px',margin:'10px 0'}}><div className="warn" style={{fontWeight:700}}>같은 학기에 같은 반 같은 과목을 두 전담이 맡고 있습니다</div>{dupLabel(dups).map((x,i)=><div key={i}><b>{x}</b></div>)}<div className="hint" style={{marginTop:4}}>학기를 나누어 맡으면 두 사람의 「담당 학기」를 1학기만, 2학기만으로 고르세요. 같은 학기에 시간을 나누어 맡으면 두 사람 모두 범위를 「일부 전담」으로 바꾸세요.</div></div>; }
 const semHoursOf = (sub, sem) => { const v = sem===2 ? sub.semHours2 : sub.semHours1; return v ? Number(v) : null; };
 // 과목별 시수 현황: 학기별(기본) 또는 연간 기준
 function subjectHours(sub, tid, classId, sem, lessons, ctt) {
   const cnt = sm => Object.values(lessons[`${classId}_${sm}`]?.slots||{}).filter(l=>l.teacherId===tid && canonSubject(l.t)===canonSubject(sub.subject)).length;
   const fileTot = sm => { const T = ctt[`${classId}_${sm}`]; if (!T) return null; return sub.subject==='창' ? (T.totals?.['창체'] ?? null) : (Object.entries(T.totals||{}).find(([k])=>k.startsWith(sub.subject))?.[1] ?? null); };
-  if (sub.hoursMode==='year') { const f1 = fileTot(1), f2 = fileTot(2); return { mode:'year', n: cnt(1)+cnt(2), exp: sub.coverage==='full' ? ((f1??0)+(f2??0) || null) : (sub.yearHours ? Number(sub.yearHours) : null), has: !!ctt[`${classId}_1`] || !!ctt[`${classId}_2`] }; }
-  return { mode:'sem', n: cnt(sem), exp: sub.coverage==='full' ? fileTot(sem) : semHoursOf(sub, sem), has: !!ctt[`${classId}_${sem}`] };
+  if (sub.hoursMode==='year') { const f1 = fileTot(1), f2 = fileTot(2); return { mode:'year', skip: !inSem(sub, sem) && !cnt(sem), n: cnt(1)+cnt(2), exp: sub.coverage==='full' ? ((inSem(sub,1) ? f1??0 : 0)+(inSem(sub,2) ? f2??0 : 0) || null) : (sub.yearHours ? Number(sub.yearHours) : null), has: !!ctt[`${classId}_1`] || !!ctt[`${classId}_2`] }; }
+  return { mode:'sem', skip: !inSem(sub, sem) && !cnt(sem), n: cnt(sem), exp: !inSem(sub, sem) ? 0 : sub.coverage==='full' ? fileTot(sem) : semHoursOf(sub, sem), has: !!ctt[`${classId}_${sem}`] };
 }
 // 전담 수업이 쓰는 특별실: 과목별 설정이 있으면 그것, 없으면 전담의 주 사용 특별실
 const roomForLesson = (t0, subjectLetter) => { if (!t0) return ''; const t = normTeacher(t0); const su = t.subjects.find(x => canonSubject(x.subject)===canonSubject(subjectLetter)); return (su && su.room) || t.room || ''; };
-const teacherSubjects = t => normTeacher(t).subjects.map(x=>x.subject).filter(Boolean).join('·');
+const teacherSubjects = t => Array.from(new Set(normTeacher(t).subjects.map(x=>x.subject).filter(Boolean))).join('·');
 const teacherClasses = t => Array.from(new Set(normTeacher(t).subjects.flatMap(x=>x.classes||[])));
 // 이미 올라온 시간표에 다시 올릴 때의 기본 방식: 프로그램에 전담 수업이 있으면 그대로 두고(keep) 나머지만 파일로, 없으면 파일 기준으로 새로 잡는다(replace)
 const uploadModeDefault = oldL => Object.keys(oldL?.slots||{}).length ? 'keep' : 'replace';
@@ -670,20 +675,21 @@ function computeAssignments(parsed, teachers, patternChoices) {
   for (const tc0 of teachers) {
     const tc = normTeacher(tc0); if (tc.type==='coop') continue;
     for (const sub of tc.subjects) {
-      const s = sub.subject; if (!s || !(sub.classes||[]).includes(parsed.classId)) continue;
+      const s = sub.subject; if (!s || !(sub.classes||[]).includes(parsed.classId) || !inSem(sub, parsed.sem)) continue;
+      const shared = teachers.some(o => o.id!==tc.id && o.type!=='coop' && normTeacher(o).subjects.some(x => x.subject===s && (x.classes||[]).includes(parsed.classId) && inSem(x, parsed.sem))); // 같은 학기에 다른 전담과 나누어 맡음
       const pid = `${tc.id}|${s}`;
       const cand = Object.entries(parsed.grid).filter(([k,v]) => matchSubject(s, v.t) && v.k!=='h');
       let chosen = [];
       if (sub.coverage==='full') chosen = cand;
       else {
         const colored = cand.filter(([k,v]) => v.bg);
-        if (colored.length) chosen = colored;
+        if (colored.length && !shared) chosen = colored;
         else {
-          const pats = {};
-          for (const [k] of cand) { const { date, p } = parseKey(k); const d = (new Date(date+'T00:00:00').getDay()+6)%7; const pk = `${d}-${p}`; pats[pk] = (pats[pk]||0)+1; }
+          const pool = colored.length ? colored : cand; const pats = {};
+          for (const [k] of pool) { const { date, p } = parseKey(k); const d = (new Date(date+'T00:00:00').getDay()+6)%7; const pk = `${d}-${p}`; pats[pk] = (pats[pk]||0)+1; }
           const choice = patternChoices?.[pid];
-          if (!choice) { needPattern.push({ teacher: tc, subject: s, pid, patterns: Object.entries(pats).map(([pk,n])=>({ pk, n })) }); continue; }
-          chosen = cand.filter(([k]) => { const { date, p } = parseKey(k); const d = (new Date(date+'T00:00:00').getDay()+6)%7; return choice.includes(`${d}-${p}`); });
+          if (!choice) { needPattern.push({ teacher: tc, subject: s, pid, shared, patterns: Object.entries(pats).map(([pk,n])=>({ pk, n })) }); continue; }
+          chosen = pool.filter(([k]) => { const { date, p } = parseKey(k); const d = (new Date(date+'T00:00:00').getDay()+6)%7; return choice.includes(`${d}-${p}`); });
         }
       }
       for (const [k,v] of chosen) { if (slots[k] && slots[k].teacherId!==tc.id) report.push({ teacher: tc, subject: s, dup: `${k} 칸을 다른 전담도 담당으로 설정되어 있습니다.` }); slots[k] = { t: v.t, teacherId: tc.id, from: 'hwpx' }; }
@@ -1060,6 +1066,14 @@ function App() {
       const left = all.filter(c2 => !set.includes(c2) && at(c2, to)?.teacherId===l.teacherId); if (left.length) warns.push(`${teacherNameOf(l.teacherId)} 선생님은 ${whenOf(to)}에 ${left.map(classLabel).join(', ')} 수업이 이미 겹쳐 있었습니다. 이 겹침은 그대로 남습니다.`); }
     return { set, a, b, moves, texts, warns, blocks };
   };
+  // 담당이 바뀐 뒤, 이미 올라온 시간표의 수업을 새 담당 전담에게 넘길지 묻는다 (시간은 그대로, 전담만 바뀜)
+  const offerHandover = (list, onlyId) => { const covers = (t, c, sm, letter) => t.type!=='coop' && normTeacher(t).subjects.some(x => canonSubject(x.subject)===canonSubject(letter) && (x.classes||[]).includes(c) && inSem(x, sm)); const nm = id => list.find(t=>t.id===id)?.name || teacherNameOf(id) || '(지운 전담)';
+    const L = {}, groups = {}; for (const [id, d] of Object.entries(lessons)) { const i = id.lastIndexOf('_'), c = id.slice(0, i), sm = Number(id.slice(i+1)); for (const [k, l] of Object.entries(d.slots||{})) { const from = list.find(t=>t.id===l.teacherId); if (!l.teacherId || from?.type==='coop' || (from && covers(from, c, sm, l.t))) continue; const to = list.filter(t=>covers(t, c, sm, l.t)); if (to.length!==1 || (onlyId && onlyId!==l.teacherId && onlyId!==to[0].id)) continue;
+      (L[id] ||= { ...d.slots })[k] = { ...l, teacherId: to[0].id }; const g = groups[`${sm}|${canonSubject(l.t)}|${l.teacherId}|${to[0].id}`] ||= { sm, t: canonSubject(l.t), from: l.teacherId, to: to[0].id, n: {} }; g.n[c] = (g.n[c]||0)+1; } }
+    const gs = Object.values(groups); if (!gs.length) return; const tos = new Set(gs.map(g=>g.to)); const busy = {}; let clash = 0; for (const [id, d] of Object.entries(lessons)) for (const [k, l] of Object.entries(L[id] || d.slots || {})) if (tos.has(l.teacherId)) { const x = l.teacherId+k; if (busy[x]) clash++; busy[x] = 1; }
+    const go = async () => { const items = [], bt = writeBatch(db); for (const [id, slots] of Object.entries(L)) { items.push({ col:'lessons', id, prev: lessons[id].slots||{} }); bt.set(dref('lessons', id), { ...lessons[id], slots, updatedAt: nowIso(), updatedBy: editorName() }); } await bt.commit();
+      undoRef.current.push({ kind:'multi', items }); setUndoN(undoRef.current.length); log('move', gs.map(g=>`${g.sm}학기 ${subjectName(g.t)} ${Object.keys(g.n).map(classCode).join(', ')}: ${nm(g.from)} → ${nm(g.to)}`).join(' / ')); setModal(null); toast('수업을 새 담당 전담에게 넘겼습니다.'); };
+    setModal({ type:'confirm', title:'이미 올라온 수업도 새 담당에게 넘길까요?', body:<div>{gs.map((g,i)=><div key={i} className="handover" style={{background:'#f1f5fb',borderRadius:10,padding:'10px 14px',margin:'0 0 10px'}}><div style={{fontSize:17,fontWeight:700}}>{g.sm}학기 {subjectName(g.t)}: {nm(g.from)} → {nm(g.to)}</div><div>{Object.entries(g.n).sort((a,b)=>a[0].localeCompare(b[0])).map(([c,n])=>`${classCode(c)} ${n}시간`).join(', ')}</div></div>)}{clash>0 && <div className="warn">⚠ 새 담당 전담에게 이미 다른 반 수업이 있는 시간이 {clash}곳 있습니다. 넘긴 뒤 전담 화면에서 겹친 칸을 옮겨 주세요.</div>}<p className="hint" style={{margin:'6px 0 0'}}>수업 시간은 그대로이고 전담 선생님만 바뀝니다.</p></div>, actions:[{label:'그대로 두기',on:()=>setModal(null)},{label:'넘기기',primary:true,on:go}] }); };
   const applySwap = async (sem, plans, detail, { lecture, mutate } = {}) => {
     const L = {}, C = {}; const ids = [...new Set(plans.flatMap(p=>p.set))].map(c=>`${c}_${sem}`);
     for (const id of ids) { if (lessons[id]) L[id] = { ...(lessons[id].slots||{}) }; if (ctt[id]) C[id] = { ...ctt[id].cells }; }
@@ -1481,7 +1495,7 @@ function App() {
     {tab==='sep' && !sepFree && <div className="empty"><p>개별학생 교육지원 화면은 비밀번호가 있어야 볼 수 있습니다.</p><button className="btn primary" onClick={()=>setModal({type:'sepauth'})}>비밀번호 입력</button></div>}
     {tab==='sep' && sepFree && authReady.sep && <SubView mode="sep" onLock={sepOn && sepOpen ? ()=>{ setSepOpen(false); setTab('class'); toast('개별지도 화면을 잠갔습니다.'); } : null} {...{ year, bell, classList, teachers, ctt, lessons, lectures, subs, seps, canEdit: canSep, setModal, toast, defaultCid: myRole?.classId, saveSub: async (id, data) => { await setDoc(dref('seps', id), { ...data, createdBy: editorName(), createdAt: nowIso() }); log('sep', `${classLabel(data.classId)} ${shortDate(data.date)} ${pLabel(data.p)} 개별지도 → ${data.label}${data.student?' ('+data.student+')':''}`); }, deleteSub: async (id) => { const d = seps[id]; await deleteDoc(dref('seps', id)); if (d) log('sep', `${classLabel(d.classId)} ${shortDate(d.date)} ${pLabel(d.p)} 개별지도 삭제`); } }} />}
     {tab==='status' && <StatusView {...{ year, teachers, classList, ctt, lessons, lectures, logs, isAdmin }} />}
-    {settingsOpen && isAdmin && <SetWin onClose={closeSettings}>{(isAdmin ? <Settings {...{ year, teachers, roles, isAdmin, classList, toast, log }} dirtyRef={settingsDirty} hoursPlan={hoursPlan} onHoursUpload={uploadHoursPlan} onHoursReset={()=>setModal({ type:'confirm', title:'시수 편제표를 초기화할까요?', body:<p>올려 둔 시수 편제표를 모든 학년에서 지웁니다. 연간시간표는 바뀌지 않으며, 편제표를 다시 올리면 바로 다시 비교할 수 있습니다.</p>, actions:[{label:'취소',on:()=>setModal(null)},{label:'초기화',primary:true,on:()=>{ setModal(null); resetHoursPlan(); }}] })} ai={ai} saveAi={saveAi} aiCall={aiCall} onImportSource={SANDBOX && CFG.sandboxSource ? ()=>setModal({ type:'confirm', title:'실제 운영 데이터를 연습용으로 복사할까요?', body:<p>연습용 공간에 있던 내용은 모두 지워지고 지금 실제 운영 데이터와 같은 상태가 됩니다. 실제 데이터는 바뀌지 않습니다.</p>, actions:[{label:'취소',on:()=>setModal(null)},{label:'복사',primary:true,on:async()=>{ setModal({ type:'confirm', title:'복사 중…', body:<p>잠시 기다려 주세요.</p>, actions:[] }); try { await importFromSource(); setModal(null); toast('실제 데이터를 복사했습니다.'); } catch(e) { console.error(e); setModal(null); toast('복사 중 오류: '+(e.message||e), true); } }}] }) : null} onSepPw={saveSepPw} sepSet={sepHash!==null} auth={{ sep:{ set: !!sepHash, on: sepOn }, sub:{ set: !!subHash, on: subOn } }} onAuthPw={saveAuthPw} onAuthOn={saveAuthOn} onRestore={onRestoreFile} onBlankAll={createBlankAll} onBackup={backupAll} onReset={(keep)=>setModal({ type:'confirm', title: keep ? '시간표 데이터를 모두 지울까요?' : '학년도를 초기화할까요?', body:<div><p className="warn">되돌릴 수 없습니다. 먼저 [전체 백업 내려받기]를 해 두세요.</p><p>{keep ? '담임·전담 시간표, 외부강의, 특별실 예약, 메모가 모두 지워지고 학급·전담·특별실·시정표 설정은 남습니다.' : '지금 자료를 먼저 지난 학년도로 보관한 뒤, 모든 시간표 데이터와 역할을 지우고 학년도를 1년 올립니다. 학급 수, 전담, 특별실, 시정표 설정은 남으니 바뀐 것만 고치면 됩니다. 보관한 자료는 설정 › 백업 · 마감에서 다시 열 수 있습니다.'}</p><p className="hint">연동된 일정표에서 외부강의로 들어간 줄도 함께 지웁니다.</p></div>, actions:[{label:'취소',on:()=>setModal(null)},{label: keep ? '데이터 지우기' : '보관하고 학년도 초기화', primary:true, on:async()=>{ setModal({ type:'confirm', title: keep ? '지우는 중…' : '보관하고 초기화하는 중…', body:<p>잠시 기다려 주세요. 창을 닫지 마세요.</p>, actions:[] }); try { if (!keep && !ARCH) await archiveYear(); await resetYear(keep); setModal(null); toast(keep ? '초기화했습니다.' : `${year.year}학년도 자료를 보관하고 초기화했습니다.`); } catch (e) { console.error(e); setModal(null); toast('오류가 나서 멈췄습니다: '+(e.message||e), true); } }}] })} archives={archives} onArchive={ARCH ? null : ()=>setModal({ type:'confirm', title:`지금 자료를 ${year.year}학년도로 보관할까요?`, body:<div><p>지금 들어 있는 설정, 학급 시간표, 전담 수업, 외부강의, 특별실 예약, 메모, 보결과 개별지도 기록을 그대로 복사해 둡니다. 지금 자료는 바뀌지 않습니다.</p>{archives.some(a=>a.year===year.year) && <p className="warn">이미 {year.year}학년도 보관 자료가 있습니다. 지금 자료로 덮어씁니다.</p>}</div>, actions:[{label:'취소',on:()=>setModal(null)},{label:'보관',primary:true,on:async()=>{ setModal({ type:'confirm', title:'보관하는 중…', body:<p>잠시 기다려 주세요. 창을 닫지 마세요.</p>, actions:[] }); try { const n = await archiveYear(); setModal(null); toast(`${year.year}학년도 자료를 보관했습니다 (문서 ${n}개).`); } catch (e) { console.error(e); setModal(null); toast('보관 중 오류: '+(e.message||e), true); } }}] })} /> : tryRole ? <div className="empty"><p>역할 체험 중에는 설정을 볼 수 없습니다.</p><button className="btn primary" onClick={()=>setTryRole(null)}>관리자(전체)로 돌아가기</button></div> : <div className="empty"><p>설정은 관리자만 할 수 있습니다.</p><button className="btn primary" onClick={()=>setModal({type:'admin'})}>관리자 암호 입력</button></div>)}</SetWin>}
+    {settingsOpen && isAdmin && <SetWin onClose={closeSettings}>{(isAdmin ? <Settings onTeachersSaved={list=>offerHandover(list)} {...{ year, teachers, roles, isAdmin, classList, toast, log }} dirtyRef={settingsDirty} hoursPlan={hoursPlan} onHoursUpload={uploadHoursPlan} onHoursReset={()=>setModal({ type:'confirm', title:'시수 편제표를 초기화할까요?', body:<p>올려 둔 시수 편제표를 모든 학년에서 지웁니다. 연간시간표는 바뀌지 않으며, 편제표를 다시 올리면 바로 다시 비교할 수 있습니다.</p>, actions:[{label:'취소',on:()=>setModal(null)},{label:'초기화',primary:true,on:()=>{ setModal(null); resetHoursPlan(); }}] })} ai={ai} saveAi={saveAi} aiCall={aiCall} onImportSource={SANDBOX && CFG.sandboxSource ? ()=>setModal({ type:'confirm', title:'실제 운영 데이터를 연습용으로 복사할까요?', body:<p>연습용 공간에 있던 내용은 모두 지워지고 지금 실제 운영 데이터와 같은 상태가 됩니다. 실제 데이터는 바뀌지 않습니다.</p>, actions:[{label:'취소',on:()=>setModal(null)},{label:'복사',primary:true,on:async()=>{ setModal({ type:'confirm', title:'복사 중…', body:<p>잠시 기다려 주세요.</p>, actions:[] }); try { await importFromSource(); setModal(null); toast('실제 데이터를 복사했습니다.'); } catch(e) { console.error(e); setModal(null); toast('복사 중 오류: '+(e.message||e), true); } }}] }) : null} onSepPw={saveSepPw} sepSet={sepHash!==null} auth={{ sep:{ set: !!sepHash, on: sepOn }, sub:{ set: !!subHash, on: subOn } }} onAuthPw={saveAuthPw} onAuthOn={saveAuthOn} onRestore={onRestoreFile} onBlankAll={createBlankAll} onBackup={backupAll} onReset={(keep)=>setModal({ type:'confirm', title: keep ? '시간표 데이터를 모두 지울까요?' : '학년도를 초기화할까요?', body:<div><p className="warn">되돌릴 수 없습니다. 먼저 [전체 백업 내려받기]를 해 두세요.</p><p>{keep ? '담임·전담 시간표, 외부강의, 특별실 예약, 메모가 모두 지워지고 학급·전담·특별실·시정표 설정은 남습니다.' : '지금 자료를 먼저 지난 학년도로 보관한 뒤, 모든 시간표 데이터와 역할을 지우고 학년도를 1년 올립니다. 학급 수, 전담, 특별실, 시정표 설정은 남으니 바뀐 것만 고치면 됩니다. 보관한 자료는 설정 › 백업 · 마감에서 다시 열 수 있습니다.'}</p><p className="hint">연동된 일정표에서 외부강의로 들어간 줄도 함께 지웁니다.</p></div>, actions:[{label:'취소',on:()=>setModal(null)},{label: keep ? '데이터 지우기' : '보관하고 학년도 초기화', primary:true, on:async()=>{ setModal({ type:'confirm', title: keep ? '지우는 중…' : '보관하고 초기화하는 중…', body:<p>잠시 기다려 주세요. 창을 닫지 마세요.</p>, actions:[] }); try { if (!keep && !ARCH) await archiveYear(); await resetYear(keep); setModal(null); toast(keep ? '초기화했습니다.' : `${year.year}학년도 자료를 보관하고 초기화했습니다.`); } catch (e) { console.error(e); setModal(null); toast('오류가 나서 멈췄습니다: '+(e.message||e), true); } }}] })} archives={archives} onArchive={ARCH ? null : ()=>setModal({ type:'confirm', title:`지금 자료를 ${year.year}학년도로 보관할까요?`, body:<div><p>지금 들어 있는 설정, 학급 시간표, 전담 수업, 외부강의, 특별실 예약, 메모, 보결과 개별지도 기록을 그대로 복사해 둡니다. 지금 자료는 바뀌지 않습니다.</p>{archives.some(a=>a.year===year.year) && <p className="warn">이미 {year.year}학년도 보관 자료가 있습니다. 지금 자료로 덮어씁니다.</p>}</div>, actions:[{label:'취소',on:()=>setModal(null)},{label:'보관',primary:true,on:async()=>{ setModal({ type:'confirm', title:'보관하는 중…', body:<p>잠시 기다려 주세요. 창을 닫지 마세요.</p>, actions:[] }); try { const n = await archiveYear(); setModal(null); toast(`${year.year}학년도 자료를 보관했습니다 (문서 ${n}개).`); } catch (e) { console.error(e); setModal(null); toast('보관 중 오류: '+(e.message||e), true); } }}] })} /> : tryRole ? <div className="empty"><p>역할 체험 중에는 설정을 볼 수 없습니다.</p><button className="btn primary" onClick={()=>setTryRole(null)}>관리자(전체)로 돌아가기</button></div> : <div className="empty"><p>설정은 관리자만 할 수 있습니다.</p><button className="btn primary" onClick={()=>setModal({type:'admin'})}>관리자 암호 입력</button></div>)}</SetWin>}
     {mealOpen && <MealModal onClose={()=>setMealOpen(false)} />}
 
     {modal?.type==='confirm' && <Modal title={modal.title} onClose={()=>setModal(null)}>{modal.body}<div className="row">{modal.actions.map((a,i)=><button key={i} className={'btn'+(a.primary?' primary':'')} onClick={a.on}>{a.label}</button>)}</div></Modal>}
@@ -1492,7 +1506,7 @@ function App() {
       <div style={{display:'flex',flexDirection:'column',gap:6,maxHeight:'60vh',overflow:'auto'}}>{modal.options.map((o,i)=> o.chips ? <div key={i} style={{borderTop: i ? '1px solid var(--line)' : 'none',paddingTop: i ? 8 : 0,marginTop: i ? 2 : 0}}><div className="hint" style={{marginBottom:6}}>{o.label}</div><div style={{display:'flex',flexWrap:'wrap',gap:6}}>{o.chips.map(c=><button key={c||'_'} className="btn" style={{minWidth:40,padding:'6px 10px',background:'#fff',fontWeight:c?700:400}} onClick={()=>{ setModal(null); modal.onPick({ chip:c }); }}>{c || '비우기'}</button>)}</div></div> : <button key={i} className="btn" disabled={o.disabled} style={{textAlign:'left',display:'flex',gap:10,alignItems:'center',background:o.color?undefined:'#fff'}} onClick={()=>{ setModal(null); modal.onPick(o); }}>{o.color && <i style={{display:'inline-block',width:16,height:16,background:o.color,border:'1px solid var(--line)'}}/>}<b>{o.label}</b>{o.sub && <span className="hint">{o.sub}</span>}</button>)}</div>
       <div className="row"><button className="btn" onClick={()=>setModal(null)}>취소</button></div>
     </Modal>}
-    {modal?.type==='teacherSelf' && <TeacherSelfModal teachers={teachers} teacherId={modal.teacherId} classList={classList} rooms={year.rooms||[]} toast={toast} onClose={()=>setModal(null)} onSaved={(id)=>{ const isNew = modal.teacherId==='__new'; setModal(null); toast(isNew ? '새 전담을 등록했습니다.' : '저장했습니다.'); log('settings', isNew ? `새 전담 등록 (${id})` : '전담 본인 담당 설정'); if (isNew && id) { history.replaceState(null,'',`#/teacher/${id}`); setHomeKey(k=>k+1); } }} />}
+    {modal?.type==='teacherSelf' && <TeacherSelfModal teachers={teachers} teacherId={modal.teacherId} classList={classList} rooms={year.rooms||[]} toast={toast} onClose={()=>setModal(null)} onSaved={(id, list)=>{ const isNew = modal.teacherId==='__new'; setModal(null); toast(isNew ? '새 전담을 등록했습니다.' : '저장했습니다.'); log('settings', isNew ? `새 전담 등록 (${id})` : '전담 본인 담당 설정'); if (isNew && id) { history.replaceState(null,'',`#/teacher/${id}`); setHomeKey(k=>k+1); } offerHandover(list, id); }} />}
     {modal?.type==='book' && <BookModal room={modal.room} date={modal.date} col={modal.col} weeks={modal.weeks||[]} classList={classList} myRole={myRole} onClose={()=>setModal(null)} busyAt={modal.busyAt ? d => modal.busyAt(d, modal.col) : null} onSave={async(b,n,skip)=>{ await addBooking(b,n,skip); setModal(null); toast(skip?.length ? `겹치는 ${skip.length}일은 빼고 예약했습니다.` : '예약했습니다.'); }} />}
     {modal?.type==='admin' && <AdminModal adminHash={adminHash} onOk={adminUnlock} onClose={()=>{ wantSettings.current = false; setModal(null); }} />}
     {modal?.type==='sepauth' && <SepAuthModal sepHash={sepHash} onOk={sepUnlock} onClose={()=>setModal(null)} onAdmin={()=>setModal({type:'admin'})} />}
@@ -1927,7 +1941,7 @@ function ClassView({ hoursPlan, year, classList, teachers, ctt, lessons, lecture
   // 표의 줄을 누르면 그 강의의 첫 주로: 다른 학기면 학기를 바꾼 뒤 이동
   const goLecWeek = date => { const w2 = year.semesters?.[2]?.weeks; const sm = (w2?.length && date >= w2[0].start) ? 2 : 1; const go = () => document.querySelector(`tr[data-ws="${mondayOf(date)}"]`)?.scrollIntoView({ block:'center', behavior:'smooth' }); if (sm!==sem) { setSem(sm); setTimeout(go, 250); } else go(); };
   // 이 반을 맡는 전담의 과목별 시수 (현재/기준)
-  const subjectStats = useMemo(() => { const out = []; for (const t0 of teachers) { const t = normTeacher(t0); for (const sub of t.subjects) { if (!(sub.classes||[]).includes(cid)) continue; const h = subjectHours(sub, t.id, cid, sem, lessons, ctt); out.push({ teacher:t, sub, n:h.n, exp:h.exp, mode:h.mode }); } } return out; }, [teachers, lessons, ctt, cid, sem]);
+  const subjectStats = useMemo(() => { const out = []; for (const t0 of teachers) { const t = normTeacher(t0); for (const sub of t.subjects) { if (!(sub.classes||[]).includes(cid)) continue; const h = subjectHours(sub, t.id, cid, sem, lessons, ctt); if (!h.skip) out.push({ teacher:t, sub, n:h.n, exp:h.exp, mode:h.mode }); } } return out; }, [teachers, lessons, ctt, cid, sem]);
   const options = subjectStats.map(x=>({ teacherId:x.teacher.id, subject:x.sub.subject, label:`${x.sub.subject} ${x.teacher.name}`, color:x.teacher.color }));
   const renderCell = (key) => {
     const cell = T?.cells?.[key]; const les = L[key]; const lec = lecAt[key];
@@ -2217,7 +2231,7 @@ function TeacherView({ freeForTeacher, year, teachers, ctt, lessons, lectures, c
   const mine = useMemo(() => { const m = {}; for (const [id,L] of Object.entries(lessons)) { if (!id.endsWith('_'+sem)) continue; for (const [k,v] of Object.entries(L.slots||{})) if (v.teacherId===tid) (m[k]=m[k]||[]).push({ classId: L.classId, ...v }); } return m; }, [lessons, tid, sem]);
   const counts = useMemo(() => { const c = {}; for (const arr of Object.values(mine)) for (const l of arr) { const k=`${canonSubject(l.t)}|${l.classId}`; c[k]=(c[k]||0)+1; } return c; }, [mine]);
   const memo = teacherNotes[`${tid}_${sem}`] || {};
-  const hourRows = useMemo(() => { if (!t) return []; const out = []; for (const su of normTeacher(t).subjects) for (const c of (su.classes||[])) { const h = subjectHours(su, t.id, c, sem, lessons, ctt); out.push({ subject:su.subject, classId:c, ...h }); } return out; }, [t, lessons, ctt, sem]);
+  const hourRows = useMemo(() => { if (!t) return []; const out = []; for (const su of normTeacher(t).subjects) for (const c of (su.classes||[])) { const h = subjectHours(su, t.id, c, sem, lessons, ctt); if (!h.skip) out.push({ subject:su.subject, classId:c, ...h }); } return out; }, [t, lessons, ctt, sem]);
   const holiday = key => { const ids = teacherClasses(t||{}).map(c=>`${c}_${sem}`).filter(i=>ctt[i]); if (!ids.length) return null; const cells = ids.map(i=>ctt[i].cells?.[key]).filter(Boolean); if (cells.length && cells.every(c=>c.k==='h')) return cells[0].t; return null; };
   const lecClash = useMemo(() => { const m = {}; for (const lec of Object.values(lectures)) for (const sl of (lec.slots||[])) m[`${sl.classId}|${slotKey(sl.date, sl.p)}`] = lec; return m; }, [lectures]);
   const renderCell = (key) => {
@@ -2234,7 +2248,7 @@ function TeacherView({ freeForTeacher, year, teachers, ctt, lessons, lectures, c
     if (arr.length>1) { setModal({ type:'confirm', title:'어느 반 수업을 지울까요?', body:<p>{fmtDate(date)} {p}교시</p>, actions:[{label:'취소',on:()=>setModal(null)}, ...arr.map(l=>({ label: classLabel(l.classId)+' 지우기', on:()=>deleteLesson(l.classId, sem, key) }))] }); return; }
     if (holiday(key)) return;
     if (memo.cells?.[key]) { askText('메모 수정', memo.cells[key], v=>saveTeacherCell(tid, sem, key, v), `${fmtDate(date)} ${p}교시`); return; }
-    const opts = []; for (const sub of normTeacher(t).subjects) for (const c of (sub.classes||[])) { if (!ctt[`${c}_${sem}`]) continue; const cell = ctt[`${c}_${sem}`].cells?.[key]; if (!cell || cell.k==='h') continue; const taken = lessons[`${c}_${sem}`]?.slots?.[key]; opts.push({ teacherId:t.id, subject:sub.subject, classId:c, label:`${classLabel(c)} ${sub.subject}`, sub: taken ? `이미 ${taken.t} 수업 있음` : (cell.k==='e' ? `행사(${cell.t})` : `담임 ${cell.t}`), disabled: !!taken && taken.teacherId!==t.id }); }
+    const opts = []; for (const sub of normTeacher(t).subjects) for (const c of (sub.classes||[])) { if (!inSem(sub, sem) || !ctt[`${c}_${sem}`]) continue; const cell = ctt[`${c}_${sem}`].cells?.[key]; if (!cell || cell.k==='h') continue; const taken = lessons[`${c}_${sem}`]?.slots?.[key]; opts.push({ teacherId:t.id, subject:sub.subject, classId:c, label:`${classLabel(c)} ${sub.subject}`, sub: taken ? `이미 ${taken.t} 수업 있음` : (cell.k==='e' ? `행사(${cell.t})` : `담임 ${cell.t}`), disabled: !!taken && taken.teacherId!==t.id }); }
     opts.push({ free:true, label:'✎ 직접 글자 입력', sub:'행사, 출장, 연수 등 메모 (내 시간표에만 표시)' });
     setModal({ type:'pick', title:`${fmtDate(date)} ${p}교시에 추가`, hint:`${t.name} — 어느 반 수업인가요?`, options: opts, onPick: o=> o.free ? askText('메모 입력', '', v=>saveTeacherCell(tid, sem, key, v), `${fmtDate(date)} ${p}교시`) : askRepeat(o.classId, sem, key, o.teacherId, o.subject) });
   };
@@ -2545,7 +2559,7 @@ function StatusView({ year, teachers, classList, ctt, lessons, lectures, logs, i
     return out.sort((a,b)=>a.sl.date.localeCompare(b.sl.date)||a.sl.p-b.sl.p); }, [lectures, lessons, teachers, year]);
   // 전담 시수: 전담 × 과목 × 학급 → 현재/기준
   const rows = [];
-  for (const t0 of teachers) { const t = normTeacher(t0); for (const su of t.subjects) { for (const c of (su.classes||[])) { const h = subjectHours(su, t.id, c, sem, lessons, ctt); rows.push({ teacher:t, subject:su.subject, classId:c, ...h }); } } }
+  for (const t0 of teachers) { const t = normTeacher(t0); for (const su of t.subjects) { for (const c of (su.classes||[])) { const h = subjectHours(su, t.id, c, sem, lessons, ctt); if (!h.skip) rows.push({ teacher:t, subject:su.subject, classId:c, ...h }); } } }
   const byTeacher = {}; for (const r of rows) (byTeacher[r.teacher.id] = byTeacher[r.teacher.id] || { teacher:r.teacher, rows:[] }).rows.push(r);
   // 전담 충돌(같은 시간 두 반)
   const conflicts = []; for (const t of teachers) { const m = {}; for (const [id,L] of Object.entries(lessons)) { if (!id.endsWith('_'+sem)) continue; for (const [k,v] of Object.entries(L.slots||{})) if (v.teacherId===t.id) (m[k]=m[k]||[]).push(L.classId); } for (const [k,cs] of Object.entries(m)) if (cs.length>1) conflicts.push({ teacher:t, key:k, classes:cs }); }
@@ -2617,14 +2631,15 @@ function TeacherEditor({ t: t0, classList, onChange, onDelete, rooms }) {
           <div className="spacer"/>
           {onDelete && <button className="btn danger" style={{padding:'2px 8px'}} onClick={onDelete}>교사 삭제</button>}
         </div>
-        <div className="tblwrap"><table className="form"><thead><tr><th style={{width:190}}>과목</th><th style={{width:110}} title="전체 전담 = 그 과목을 모두 전담이 수업 / 일부 전담 = 담임과 나누어 수업 (마우스를 올리면 설명이 나옵니다)">범위 ⓘ</th><th style={{minWidth:280,whiteSpace:'nowrap'}}>담당 학급 <span className="hint" style={{fontWeight:400}}>(학년 버튼 = 전체, 숫자 = 반별)</span></th><th style={{width:90}} title="학기별: 1·2학기 각각 맞춤 / 연간: 1년 합계로만 맞춤(창체 등)">시수 기준</th><th style={{width:150}}>시수 (학급당)</th><th style={{width:150}} title="이 과목 수업이 열리는 특별실. 고르면 그 수업이 특별실 시간표에 자동으로 표시됩니다">특별실</th><th style={{width:40}}></th></tr></thead>
-        <tbody>{!t.subjects.length && <tr><td colSpan={7} className="hint" style={{padding:'14px 8px'}}>아직 담당 항목이 없습니다. 아래 [+ 담당 항목]을 눌러 과목과 학급을 넣어 주세요.</td></tr>}
+        <div className="tblwrap"><table className="form"><thead><tr><th style={{width:140,minWidth:130}}>과목</th><th style={{width:120,minWidth:116}} title="전체 전담 = 그 과목을 모두 전담이 수업 / 일부 전담 = 담임과 나누어 수업 (마우스를 올리면 설명이 나옵니다)">범위 ⓘ</th><th style={{minWidth:265,whiteSpace:'nowrap'}}>담당 학급 <span className="hint" style={{fontWeight:400}}>(학년 버튼 = 전체, 숫자 = 반별)</span></th><th style={{width:108,minWidth:106}} title="같은 반 같은 과목을 1학기와 2학기에 서로 다른 전담이 맡을 때 나눕니다">담당 학기</th><th style={{width:100,minWidth:96}} title="학기별: 1·2학기 각각 맞춤 / 연간: 1년 합계로만 맞춤(창체 등)">시수 기준</th><th style={{width:140,minWidth:130}}>시수 (학급당)</th><th style={{width:150}} title="이 과목 수업이 열리는 특별실. 고르면 그 수업이 특별실 시간표에 자동으로 표시됩니다">특별실</th><th style={{width:40}}></th></tr></thead>
+        <tbody>{!t.subjects.length && <tr><td colSpan={8} className="hint" style={{padding:'14px 8px'}}>아직 담당 항목이 없습니다. 아래 [+ 담당 항목]을 눌러 과목과 학급을 넣어 주세요.</td></tr>}
         {t.subjects.map((sub,si)=><tr key={si}>
           <td><select value={sub.subject||''} onChange={e=>updS(si,'subject',e.target.value)}><option value="">선택</option>{SUBJECTS.map(([l,n])=><option key={l} value={l}>{l} · {n}</option>)}</select></td>
           <td><select value={sub.coverage||'full'} onChange={e=>updS(si,'coverage',e.target.value)} title={sub.coverage==='partial' ? '일부 전담: 담임과 과목을 나누어 수업하는 경우. 담임이 연간시간표에서 전담 시간 칸에 색을 칠해 올려야 그 칸만 전담으로 잡힙니다.' : '전체 전담: 그 과목 수업을 모두 전담이 하는 경우. 연간시간표의 그 과목 칸이 전부 전담으로 잡힙니다.'}><option value="full" title="그 과목 수업을 모두 전담이 하는 경우">전체 전담</option><option value="partial" title="담임과 과목을 나누어 수업하는 경우 (색칠 칸만 전담)">일부 전담</option></select></td>
           <td><ClassPicker classList={classList} excludeKinder value={sub.classes||[]} onChange={v=>updS(si,'classes',v)} /></td>
+          <td><select value={sub.sems||''} onChange={e=>updS(si,'sems',e.target.value)} style={sub.sems ? {fontWeight:700,background:'#e6f0ff'} : undefined}><option value="">1·2학기</option><option value="1">1학기만</option><option value="2">2학기만</option></select></td>
           <td><select value={sub.hoursMode||'sem'} onChange={e=>updS(si,'hoursMode',e.target.value)}><option value="sem">학기별</option><option value="year">연간</option></select></td>
-          <td>{(sub.hoursMode||'sem')==='year' ? <input type="number" min="0" value={sub.yearHours||''} placeholder="연간" onChange={e=>updS(si,'yearHours',e.target.value)}/> : <div style={{display:'flex',gap:4,alignItems:'center'}}><input type="number" min="0" value={sub.semHours1||''} placeholder="1학기" onChange={e=>updS(si,'semHours1',e.target.value)}/><input type="number" min="0" value={sub.semHours2||''} placeholder="2학기" onChange={e=>updS(si,'semHours2',e.target.value)}/></div>}</td>
+          <td>{(sub.hoursMode||'sem')==='year' ? <input type="number" min="0" value={sub.yearHours||''} placeholder="연간" onChange={e=>updS(si,'yearHours',e.target.value)}/> : <div style={{display:'flex',gap:4,alignItems:'center'}}>{inSem(sub,1) && <input type="number" min="0" value={sub.semHours1||''} placeholder="1학기" onChange={e=>updS(si,'semHours1',e.target.value)}/>}{inSem(sub,2) && <input type="number" min="0" value={sub.semHours2||''} placeholder="2학기" onChange={e=>updS(si,'semHours2',e.target.value)}/>}</div>}</td>
           <td><select value={sub.room||t.room||''} onChange={e=>updS(si,'room',e.target.value)} style={{width:140,padding:'5px 6px'}}><option value="">없음 (교실)</option>{(rooms||[]).map(r=><option key={r.name} value={r.name}>{r.name}</option>)}{t.room && !(rooms||[]).some(r=>r.name===t.room) && <option value={t.room}>{t.room} (목록에 없음)</option>}</select></td>
           <td><button className="btn danger" style={{padding:'2px 8px'}} onClick={()=>updT('subjects', t.subjects.filter((_,j)=>j!==si))}>×</button></td>
         </tr>)}</tbody></table></div>
@@ -2640,11 +2655,13 @@ function TeacherSelfModal({ teachers, teacherId, classList, rooms, onSaved, onCl
   const save = async () => { if (!t.name?.trim()) { toast('이름을 넣어 주세요.', true); return; }
     if (isNew && teachers.some(x=>x.name===t.name.trim())) { toast(`이미 같은 이름의 전담(${t.name.trim()})이 있습니다. 목록에서 골라 [내 전담 설정]을 쓰세요.`, true); return; }
     const all = isNew ? [...teachers, { ...t, name: t.name.trim() }] : teachers.map(x=>x.id===teacherId ? t : x); const { list, dups } = normalizeTeachers(all);
-    if (dups.length) { toast(`같은 반 같은 과목이 다른 전담에게 있습니다: ${dups.slice(0,3).join(', ')}`, true); return; }
-    await setDoc(sref('teachers'), { list }); onSaved(t.id); };
+    if (dups.length) { toast(`저장하지 않았습니다. 같은 학기에 두 전담이 맡은 반이 있습니다: ${dupLabel(dups).slice(0,2).join(' / ')}`, true); return; }
+    await setDoc(sref('teachers'), { list }); onSaved(t.id, list); };
+  const liveDups = normalizeTeachers(isNew ? [...teachers, { ...t, name: t.name?.trim() || '(새 전담)' }] : teachers.map(x=>x.id===teacherId ? t : x)).dups;
   return <Modal title={isNew ? '새 전담 등록' : '내 담당 과목·학급 설정'} onClose={onClose} wide>
     <p className="hint" style={{marginTop:0}}>{isNew ? '이름을 넣고 ' : ''}과목을 고르고 학년 버튼(전체) 또는 반 버튼(반별)으로 담당 학급을 선택하세요. 저장하면 담임이 올린 연간시간표에서 그 수업이 자동으로 잡힙니다.{isNew ? ' 담당 과목은 나중에 [내 전담 설정]에서 더 넣거나 고칠 수 있습니다.' : ''}</p>
     <TeacherEditor t={t} classList={classList} rooms={rooms} onChange={setT} />
+    <DupNote dups={liveDups} />{liveDups.length>0 && <p className="hint">다른 선생님의 담당 설정은 그 선생님이나 관리자가 고칠 수 있습니다.</p>}
     <div className="row"><button className="btn" onClick={onClose}>취소</button><button className="btn primary" onClick={save}>저장</button></div>
   </Modal>;
 }
@@ -2737,7 +2754,7 @@ function SetupAi({ aiCall, y, ts, toast, log, onApply, onClose }) {
     </div>}
   </Modal>;
 }
-function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBlankAll, onBackup, onReset, onRestore, onSepPw, sepSet, onImportSource, ai, saveAi, aiCall, auth, onAuthPw, onAuthOn, archives, onArchive, hoursPlan, onHoursUpload, onHoursReset, dirtyRef }) {
+function Settings({ onTeachersSaved, year, teachers, roles, isAdmin, classList, toast, log, onBlankAll, onBackup, onReset, onRestore, onSepPw, sepSet, onImportSource, ai, saveAi, aiCall, auth, onAuthPw, onAuthOn, archives, onArchive, hoursPlan, onHoursUpload, onHoursReset, dirtyRef }) {
   const [authPw, setAuthPw] = useState({ sep:'', sub:'' });
   const A = auth || { sep:{ set: !!sepSet, on:true }, sub:{ set:false, on:false } };
   const authRow = (kind, name) => { const a = A[kind]; return <tr><th>{name} 비밀번호</th><td>
@@ -2771,8 +2788,9 @@ function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBla
   const setBell = groups => setY({ ...y, bell: { groups } });
   const saveTeachers = async () => {
     const { list, dups } = normalizeTeachers(ts);
-    if (dups.length) { toast(`같은 반 같은 과목이 두 전담에게 있습니다: ${dups.slice(0,3).join(', ')}`, true); return false; }
-    await setDoc(sref('teachers'), { list }); setTs(list); toast('전담 교사를 저장했습니다.'); log('settings','전담 교사 저장'); };
+    if (dups.length) { toast(`저장하지 않았습니다. 같은 학기에 두 전담이 맡은 반이 있습니다: ${dupLabel(dups).slice(0,2).join(' / ')}`, true); return false; }
+    await setDoc(sref('teachers'), { list }); setTs(list); toast('전담 교사를 저장했습니다.'); log('settings','전담 교사 저장'); onTeachersSaved && onTeachersSaved(list); };
+  const liveDups = st==='teachers' ? normalizeTeachers(ts.map((t,i)=>({ ...t, id: t.id || 'new'+i }))).dups : [];
   const upd = (i, k, v) => setTs(a => a.map((t,j)=> j===i ? { ...t, [k]: v } : t));
   // 너펑이 읽은 설정을 화면 칸과 저장소에 함께 반영
   const setupOn = !!(ai?.enabled && (aiHasKey(ai) || ai?.proxyUrl));
@@ -2791,7 +2809,7 @@ function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBla
       for (const t of res.teachers) { const subjects = t.subjects.map(x => ({ subject:x.subject, coverage:'full', classes:x.classes, room: roomNames.includes(x.room) ? x.room : '', semHours1:'', semHours2:'' }));
         const i = nts.findIndex(o => o.name === t.name); if (i >= 0) nts[i] = { ...nts[i], subjects }; else nts.push({ name:t.name, subjects, color: colors[nts.length%6], type:'normal' }); }
       const { list, dups } = normalizeTeachers(nts);
-      if (dups.length) { setTs(nts); pick('teachers'); toast(`전담은 저장하지 않았습니다. 같은 반 같은 과목이 두 전담에게 있습니다: ${dups.slice(0,3).join(', ')}. 전담 교사 탭에서 고친 뒤 저장해 주세요.`, true); log('settings', `너펑 설정 저장: ${done.join(', ')}`); return; }
+      if (dups.length) { setTs(nts); pick('teachers'); toast(`전담은 저장하지 않았습니다. 같은 학기에 두 전담이 맡은 반이 있습니다: ${dupLabel(dups).slice(0,2).join(' / ')}. 전담 교사 탭에서 고친 뒤 저장해 주세요.`, true); log('settings', `너펑 설정 저장: ${done.join(', ')}`); return; }
       await setDoc(sref('teachers'), { list }); setTs(list); done.push(`전담 ${res.teachers.length}명`); }
     toast(`저장했습니다: ${done.join(', ')}. 각 탭에서 확인해 주세요.`); log('settings', `너펑 설정 저장: ${done.join(', ')}`);
   };
@@ -2850,9 +2868,10 @@ function Settings({ year, teachers, roles, isAdmin, classList, toast, log, onBla
       <div className="hint" style={{margin:'4px 0 8px'}}>점심시간은 보결 탭에서 급식 지도 보결과 보결 교사의 점심 확보 판정에 씁니다. 보결 교사 점심 확보 최소 <input type="number" min="0" max="60" value={y.lunchMin ?? 30} onChange={e=>setY({...y, lunchMin:Number(e.target.value)})} style={{width:56,padding:3,border:'1px solid var(--line)',borderRadius:4}}/> 분 (0이면 확인 안 함)</div>
       <div style={{display:'flex',justifyContent:'space-between'}}><button className="btn" onClick={()=>setBell([...bellG,{name:'새 학년군',grades:[],periods:{...DEFAULT_BELL.groups[0].periods},lunch:[...DEFAULT_BELL.groups[0].lunch]}])}>+ 학년군 추가</button><button className="btn primary" onClick={saveYear}>저장</button></div>
     </div>}
-    {st==='teachers' && <div className="card"><h3>전담 교사</h3>
-      <p className="hint" style={{marginTop:0}}>학급 수를 먼저 저장해야 학급 버튼이 나타납니다. 한 사람이 여러 과목을 맡으면 담당 항목을 줄로 추가합니다(예: 체육 전담이 1학년 통합 놀이체육도 맡는 경우). 창체는 "창"을 고르면 파일의 창·자·동·봉·진 칸을 모두 창체로 인식합니다. "일부 전담"은 담임과 나누는 과목으로 파일의 색칠 칸만 잡습니다. 시수(학급당)를 넣으면 시간표에서 개수를 대조합니다. 창체처럼 1년 합계로만 맞추는 과목은 시수 기준을 "연간"으로 두세요. 담당 항목 줄마다 그 과목 수업이 열리는 특별실을 고르세요(과학은 과학실, 창체는 컴퓨터실). 교실에서 하면 비워 둡니다.</p>
+    {st==='teachers' && <div className="card" style={{maxWidth:'none'}}><h3>전담 교사</h3>
+      <p className="hint" style={{marginTop:0}}>학급 수를 먼저 저장해야 학급 버튼이 나타납니다. 한 사람이 여러 과목을 맡으면 담당 항목을 줄로 추가합니다(예: 체육 전담이 1학년 통합 놀이체육도 맡는 경우). 창체는 "창"을 고르면 파일의 창·자·동·봉·진 칸을 모두 창체로 인식합니다. "일부 전담"은 담임과 나누는 과목으로 파일의 색칠 칸만 잡습니다. 시수(학급당)를 넣으면 시간표에서 개수를 대조합니다. 창체처럼 1년 합계로만 맞추는 과목은 시수 기준을 "연간"으로 두세요. 담당 항목 줄마다 그 과목 수업이 열리는 특별실을 고르세요(과학은 과학실, 창체는 컴퓨터실). 교실에서 하면 비워 둡니다. 같은 반 같은 과목을 1학기와 2학기에 다른 전담이 맡으면 두 사람 모두 그 반을 넣고 「담당 학기」를 1학기만, 2학기만으로 나누세요.</p>
       {ts.map((t0,i)=><TeacherEditor key={i} t={t0} classList={classList} rooms={year.rooms||[]} onChange={nt=>setTs(a=>a.map((x,j)=>j===i?nt:x))} onDelete={()=>setTs(a=>a.filter((_,j)=>j!==i))} />)}
+      <DupNote dups={liveDups} />
       <div style={{display:'flex',justifyContent:'space-between',marginTop:12}}>
         <button className="btn" onClick={()=>setTs(a=>[...a,{ name:'', subjects:[{subject:'',coverage:'full',classes:[],semHours1:'',semHours2:''}], color:['#fff3b0','#bfe6ff','#d5f5d0','#ffd6e0','#e8dcff','#ffe0b8'][a.length%6], type:'normal' }])}>+ 전담 추가</button>
         <button className="btn primary" onClick={saveTeachers}>전담 교사 저장</button>
@@ -3636,7 +3655,7 @@ function UploadModal({ parsed, failed, fileCount, teachers, existing, lessons, c
       {report.filter(r=>r.dup).map((r,i)=><div key={'d'+i} className="warn">{r.dup}</div>)}
       {report.filter(r=>!r.dup).map(r => <div key={r.pid} className="chk"><i className="legend" style={{width:16,height:16,background:r.teacher.color,border:'1px solid var(--line)',display:'inline-block'}}/> {r.subject} {r.teacher.name}: <b>{r.count}</b>시간{r.expected!=null && <span className={r.count===r.expected?'okc':'warn'}> ({r.coverage==='full'?'파일 시수':'설정 시수'} {r.expected}{r.count===r.expected?' 일치':' — 확인 필요'})</span>}{r.coverage==='partial' && <span className="hint"> · 색칠 칸 기준</span>}{r.warn && <div className="warn" style={{marginLeft:24}}>{r.warn}</div>}</div>)}
       {needPattern.map(np => <div key={np.pid} style={{marginTop:8}}>
-        <div className="warn">{np.subject} {np.teacher.name}: 일부 전담 과목인데 색칠된 칸이 없습니다. 전담이 들어가는 시간을 골라 주세요.</div>
+        <div className="warn">{np.subject} {np.teacher.name}: {np.shared ? '다른 전담과 나누어 맡는 과목입니다. 이 전담이 들어가는 시간만 골라 주세요.' : '일부 전담 과목인데 색칠된 칸이 없습니다. 전담이 들어가는 시간을 골라 주세요.'}</div>
         <div className="picker" style={{margin:'8px 0'}}>{np.patterns.sort((a,b)=>a.pk.localeCompare(b.pk)).map(({pk,n})=>{ const [d,pp]=pk.split('-'); const on=(choices[id]?.[np.pid]||[]).includes(pk); return <label key={pk} className={on?'on':''} onClick={()=>togglePat(id,np.pid,pk)}>{DAYS[d]} {pp}교시<br/><small>{n}회</small></label>; })}</div>
         <button className="btn" onClick={()=>confirmPat(id,np.pid)}>이 시간으로 정하기</button>
       </div>)}
