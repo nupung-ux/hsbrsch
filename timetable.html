@@ -213,8 +213,14 @@
   .subj-top{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
   .subj-top label{display:grid;gap:3px;font-size:13px;color:var(--muted)}
   .subj select,.subj input{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:14px;color:var(--ink);box-sizing:border-box}
-  .cp.subj-gr{display:flex;flex-direction:row;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}
-  .subj-gr .lb{font-size:13px;color:var(--muted);margin-right:4px}
+  .grwrap{display:grid;gap:3px}.grwrap .lb{font-size:13px;color:var(--muted)}
+  .cp.subj-gr{display:flex;flex-direction:row;gap:5px;align-items:center;flex-wrap:wrap;min-height:36px}
+  .tedit{border:2px solid #aab4c2;border-radius:12px;margin:0 0 26px;overflow:hidden;background:#fff}
+  .tedit>.th{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-bottom:2px solid #aab4c2}
+  .tedit>.th input.nm{font-weight:700;font-size:17px}
+  .tedit>.tb{padding:6px 14px 12px 24px}
+  .tedit{position:relative}.tedit>.band{position:absolute;left:0;top:0;bottom:0;width:12px;border-right:1px solid #aab4c2}
+  .tedit>.th{position:relative;padding-left:24px}
   .subj-rows{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}
   .sg{display:grid;grid-template-columns:64px 260px 110px minmax(200px,280px);gap:16px;align-items:center;padding:5px 0}
   .sgh{font-size:13px;color:var(--muted);padding-bottom:0}
@@ -503,7 +509,7 @@ if (SANDBOX) document.body.classList.add('sandbox');
 // 설정 › 학년도 · 학급에서 정한 학교 이름이 있으면 config.js보다 우선한다
 const applySchoolName = y => { SCHOOL = (y?.schoolName || '').trim() || CFG_SCHOOL.name; CFG.schoolFullName = (y?.schoolFullName || '').trim() || CFG_SCHOOL.full || (y?.schoolName ? SCHOOL : '');
   document.title = (SANDBOX ? '[연습용] ' : '') + (ARCH ? `[${ARCH}학년도 보관] ` : '') + `${SCHOOL} 통합 시간표`; };
-const VERSION = 'v16.36';
+const VERSION = 'v16.37';
 const isAdminPage = () => location.hash.startsWith('#/admin');
 const base = ['artifacts', APP_ID, 'public', 'data'];
 const sref = (name) => doc(db, ...base, 'settings', name);
@@ -2640,9 +2646,10 @@ function SubjectRow({ sub, classList: all, rooms, room0, onChange, onDelete }) {
       <label title={full ? '전체 전담: 그 과목 수업을 모두 전담이 하는 경우. 연간시간표의 그 과목 칸이 전부 전담으로 잡힙니다.' : '일부 전담: 담임과 과목을 나누어 수업하는 경우. 담임이 연간시간표에서 전담 시간 칸에 색을 칠해 올려야 그 칸만 전담으로 잡힙니다.'}><span>범위 ⓘ</span><select value={sub.coverage||'full'} onChange={e=>onChange({ ...sub, coverage:e.target.value })} style={{width:110}}><option value="full">전체 전담</option><option value="partial">일부 전담</option></select></label>
       <label title="이 과목 수업이 열리는 특별실. 고르면 그 수업이 특별실 시간표에 자동으로 표시됩니다"><span>특별실</span><select value={sub.room||room0||''} onChange={e=>onChange({ ...sub, room:e.target.value })} style={{width:150}}><option value="">없음 (교실)</option>{(rooms||[]).map(r=><option key={r.name} value={r.name}>{r.name}</option>)}{room0 && !(rooms||[]).some(r=>r.name===room0) && <option value={room0}>{room0} (목록에 없음)</option>}</select></label>
       <label title="학기별: 1·2학기 각각 맞춤 / 연간: 1년 합계로만 맞춤(창체 등)"><span>시수 기준</span><select value={sub.hoursMode||'sem'} onChange={e=>onChange({ ...sub, hoursMode:e.target.value })} style={{width:90}}><option value="sem">학기별</option><option value="year">연간</option></select></label>
+      <div className="grwrap"><span className="lb">담당 학년</span><div className="cp subj-gr">{grades.map(g=><button type="button" key={g} className={'gr'+(shown.includes(g)?' on':'')} onClick={()=>toggleGrade(g)}>{g}학년</button>)}</div></div>
       <div className="spacer"/><button className="btn danger" style={{padding:'2px 10px'}} onClick={onDelete} title="이 담당 과목 지우기">×</button>
     </div>
-    <div className="cp subj-gr"><span className="lb">담당 학년</span>{grades.map(g=><button type="button" key={g} className={'gr'+(shown.includes(g)?' on':'')} onClick={()=>toggleGrade(g)}>{g}학년</button>)}{!shown.length && <span className="hint">학년을 누르면 반과 시수 칸이 나옵니다</span>}</div>
+    {!shown.length && <div className="hint" style={{marginTop:6}}>담당 학년을 누르면 그 학년의 반과 시수 칸이 나옵니다.</div>}
     {shown.length>0 && <div className="subj-rows"><div className="sg sgh"><span>학년</span><span>담당 반</span><span>담당 학기</span><span>{year ? '시수 (학급당, 1년)' : '시수 (학급당)'}</span></div>
       {shown.map(g => { const cs = of(g), on = cs.filter(c=>sel.has(c)).length; const v = subOfGrade(sub, g);
         return <div key={g} className="sg" data-g={g}><b style={{background:gradeColor(cs[0]),borderRadius:6,padding:'3px 0',textAlign:'center'}}>{g}학년</b>
@@ -2654,18 +2661,21 @@ function SubjectRow({ sub, classList: all, rooms, room0, onChange, onDelete }) {
 }
 function TeacherEditor({ t: t0, classList, onChange, onDelete, rooms }) {
   const t = normTeacher(t0); const updT = (k,v)=>onChange({ ...t, [k]: v });
-  return <div className="tedit" style={{border:'1px solid var(--line)',borderRadius:8,padding:'10px 12px',marginBottom:10}}>
-        <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:6}}>
-          <input placeholder="이름" value={t.name||''} onChange={e=>updT('name',e.target.value)} style={{width:120,padding:'5px 6px',border:'1px solid var(--line)',borderRadius:4}}/>
+  return <div className="tedit">
+        <i className="band" style={{background:t.color||'#fff3b0'}}/>
+        <div className="th" style={{background:t.color||'#fff3b0'}}>
+          <input className="nm" placeholder="이름" value={t.name||''} onChange={e=>updT('name',e.target.value)} style={{width:120,padding:'5px 6px',border:'1px solid var(--line)',borderRadius:4}}/>
           <input placeholder="이메일(선택)" value={t.email||''} onChange={e=>updT('email',e.target.value)} style={{width:240,padding:'5px 6px',border:'1px solid var(--line)',borderRadius:4}}/>
           <input type="color" value={t.color||'#fff3b0'} onChange={e=>updT('color',e.target.value)} style={{width:44,height:30,padding:0}}/>
           <select value={t.type||'normal'} onChange={e=>updT('type',e.target.value)} style={{padding:'5px 6px',border:'1px solid var(--line)',borderRadius:4}}><option value="normal">일반</option><option value="coop">협력</option></select>
           <div className="spacer"/>
           {onDelete && <button className="btn danger" style={{padding:'2px 8px'}} onClick={onDelete}>교사 삭제</button>}
         </div>
+        <div className="tb">
         {!t.subjects.length && <p className="hint" style={{margin:'10px 0'}}>아직 담당 항목이 없습니다. 아래 [+ 담당 과목]을 눌러 과목과 학년을 넣어 주세요.</p>}
         {t.subjects.map((sub,si)=><SubjectRow key={si+'/'+t.subjects.length} sub={sub} classList={classList} rooms={rooms} room0={t.room} onChange={v=>updT('subjects', t.subjects.map((x,j)=>j===si?v:x))} onDelete={()=>updT('subjects', t.subjects.filter((_,j)=>j!==si))} />)}
         <button className="btn" style={{marginTop:6,padding:'3px 10px'}} onClick={()=>updT('subjects',[...t.subjects,{subject:'',coverage:'full',classes:[],semHours1:'',semHours2:''}])}>+ 담당 과목</button>
+        </div>
       </div>;
 }
 
